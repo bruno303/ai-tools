@@ -147,6 +147,22 @@ For each candidate, record:
 - **Check**: the cheapest test, `grep`, type check, or call-path inspection that
   could disprove the claim, and its result.
 
+For a finding that rests on a project rule or convention (`AGENTS.md`,
+`CLAUDE.md`, an established pattern), also confirm the code is actually in
+violation:
+
+- Quote the rule and the exact line that breaks it.
+- Read the rule's intent, not only its wording. If the code achieves what the
+  rule protects, it is not a violation.
+- Check the rule's stated exceptions and any "prefer"/"avoid" softening. A rule
+  that says "avoid X" is not broken by every X.
+- Check whether nearby code already complies in substance, with the situation the
+  rule targets handled in a different but equivalent form.
+- Apply the rule with judgment. When complying would be clearly more complex than
+  the deviation, drop the finding or report it as an observation.
+
+If you cannot quote both the rule and the breaking line, it is not a finding.
+
 Assign an evidence grade:
 
 - **Reproduced**: a command or test demonstrates the failure.
