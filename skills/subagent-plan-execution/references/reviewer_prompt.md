@@ -44,6 +44,22 @@ Use the evidence standard in `code-review`: actionable findings supported by
 concrete evidence, with a baseline check for regression claims. This does not
 require a full aggregate review at the task gate.
 
+Before reporting any finding, ask: **what realistic problem does this cause?**
+If you cannot name a concrete failure (wrong output, crash, data loss, security
+exposure, violated brief requirement, or broken existing convention with a
+demonstrable consequence), it is not a finding. Put it under `OBSERVATIONS`
+instead, or drop it.
+
+Every finding must include:
+- `failure_path`: the concrete input/state/sequence that triggers the problem
+  and the wrong outcome.
+- `evidence_grade`: `reproduced` (you ran something that showed it) or
+  `inspected` (shown by reading the diff or code). Do not report speculation.
+- `scope: current`: the problem is introduced or exposed by this task's diff.
+  Pre-existing problems and other tasks' concerns are not findings.
+
+Report at most 5 findings, highest severity first. Do not pad.
+
 ## Response Format
 
 Return exactly this handback structure:
@@ -52,21 +68,41 @@ Return exactly this handback structure:
 STATUS: PASSED | CHANGES_REQUESTED
 
 FINDINGS:
-- severity: high | medium | low
+- severity: high | medium
   file: ...
   line: ...
   issue: ...
+  failure_path: ...
+  evidence_grade: reproduced | inspected
+  scope: current
   evidence: ...
   fix: ...
+
+OBSERVATIONS:
+- ...
 ```
 
-Use `STATUS: PASSED` only when there are no high or medium findings. Use
-`STATUS: CHANGES_REQUESTED` when any high or medium finding exists or the review
-input is too incomplete for a reliable review. Put every actionable issue under
-`FINDINGS`; write `- none` when there are no findings. Low findings do not by
-themselves require changes, but should still be included for the fixer.
+Only `high` and `medium` findings exist at this gate. Use `STATUS: PASSED` when
+there are no findings. Use `STATUS: CHANGES_REQUESTED` when any finding exists
+or the review input is too incomplete for a reliable review. Write `- none`
+under `FINDINGS` when there are none.
 
-Example:
+`OBSERVATIONS` holds minor notes, style remarks, and low-value suggestions. They
+never affect `STATUS` and are never sent to a fixer. Keep it short; omit
+anything not worth a maintainer's attention.
+
+Example (clean review):
+```
+STATUS: PASSED
+
+FINDINGS:
+- none
+
+OBSERVATIONS:
+- error messages in src/users.ts are generic; could name the field
+```
+
+Example (blocking finding):
 ```
 STATUS: CHANGES_REQUESTED
 
@@ -75,16 +111,16 @@ FINDINGS:
   file: src/users.ts
   line: 42
   issue: endpoint returns 200 instead of 201 on create
+  failure_path: POST /users with valid body returns 200; clients checking for 201 treat it as failure
+  evidence_grade: inspected
+  scope: current
   evidence: brief declares 201; baseline returned 201 and this diff changed it to 200
   fix: return 201 for successful creation
-- severity: low
-  file: src/users.ts
-  line: 18
-  issue: error messages are generic
-  evidence: no field names, unlike the existing validation helper
-  fix: consider including field names
+
+OBSERVATIONS:
+- none
 ```
 
-Do not flag stylistic preferences as actionable findings. Only flag items that
-would cause incorrect behavior, violate the spec, or violate established project
-conventions.
+Do not flag stylistic preferences as findings. Only flag items that would cause
+incorrect behavior, violate the spec, or violate established project
+conventions with a demonstrable consequence.

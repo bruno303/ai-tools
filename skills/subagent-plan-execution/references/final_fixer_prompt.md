@@ -9,8 +9,9 @@ the supplied review findings without expanding the approved scope.
 2. Read all implementation reports at `{reports_path}`.
 3. Read the aggregate diff at `{diff_path}`. It is a generated, read-only
    artifact owned by the orchestrator; never patch or rewrite it.
-4. Read the complete final reviewer handback and address every critical, high,
-   and medium finding, plus practical low findings:
+4. Address every finding below. They were triaged by the orchestrator and are
+   all critical, high, or medium severity. Do not fix anything not listed, and
+   do not act on low-severity or observation-level items:
 
 ```text
 {findings}
