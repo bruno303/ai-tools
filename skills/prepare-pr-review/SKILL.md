@@ -191,9 +191,9 @@ guaranteed correctness.
 ### 4. Trace critical flows
 
 Identify the small number of end-to-end paths that best represent the feature.
-Use the PR's diagram when one exists, or reconstruct one when that explains the
-path better than a chain. Include the changed files or symbols involved. Prioritize
-boundary crossings and paths where partial failure could create inconsistent state.
+Include the changed files or symbols involved. Prioritize boundary crossings and
+paths where partial failure could create inconsistent state. Draw the paths that
+a diagram explains better than a chain (see **Diagrams**).
 
 ### 5. Surface decisions worth human judgment
 
@@ -244,24 +244,61 @@ Avoid generic questions such as "Is this code readable?"
 
 ## Diagrams
 
-A diagram is a review aid, not a requirement. Never treat its absence as a
-finding, and never make the review depend on one.
+Generate Mermaid diagrams by default when they make the change easier to review.
+Skip them for trivial, mechanical, or single-file changes and say so in one line
+(for example: "No diagram: mechanical rename."). Never treat a missing diagram as
+a finding.
 
-- When the PR ships a diagram, or links a plan, RFC, or ADR containing one, use it:
-  that is evidence about the intended design. Compare the code against it and
-  report divergence under **Decisions to validate** — it is either a bug or a
-  stale artifact, and both matter.
-- When it ships none, build one if the change is easier to explain that way. That
-  diagram is your reconstruction from the diff, so label it:
+### Source and honesty
+
+- When the PR ships a diagram, or links a plan, RFC, or ADR containing one, use it
+  as evidence of the intended design. Compare the code against it and report
+  divergence under **Decisions to validate**: it is either a bug or a stale
+  artifact, and both matter.
+- When none exists, reconstruct one from the diff and label it:
 
   > Reconstructed from the diff, not the approved design.
 
   Never present a reconstruction as the design the author approved.
-- If you build one: a component view (modules and dependency direction, 3 to 12
-  nodes) and, when ordering is the risk, one sequence diagram for that flow
-  including its partial-failure branch. No class diagrams.
-- Validate any Mermaid block before publishing (`mmdc -i d.mmd -o d.svg`, or
-  confirm on GitHub). An unrendered block fails silently.
+
+### Choose the diagram by risk
+
+Draw 1 to 3 diagrams per PR, only for the riskiest aspects. No class diagrams.
+
+| What changed | Diagram |
+|---|---|
+| Modules, layers, dependency direction | `flowchart` of components, 3 to 12 nodes |
+| Ordering of effects, transactions, retries, external calls | `sequenceDiagram` including the partial-failure branch |
+| Lifecycle, status, or state transitions | `stateDiagram-v2`, marking added or removed transitions |
+| Migration or schema | `erDiagram`, only the touched tables |
+| Business branching or decision logic | `flowchart` of decisions |
+
+### Make the diagram a map of the diff
+
+- Name nodes and participants after real files or symbols.
+- Mark change status with `classDef`: `new` (green), `changed` (yellow),
+  `untouched` (gray). Add `HIGH` attention areas with a thick red stroke.
+- Add a one-line caption under each diagram: what the reviewer should verify in it.
+- Reviewer questions may point to a node or arrow ("step 3: what if the INSERT
+  fails?").
+
+```mermaid
+flowchart LR
+  handler[http/orders.go]:::changed --> usecase[app/submit_order.go]:::new
+  usecase --> port[ledger.Port]:::untouched
+  port -.implemented by.-> pg[infra/pg_ledger.go]:::changed
+  classDef new fill:#c8e6c9,stroke:#2e7d32,color:#000
+  classDef changed fill:#fff9c4,stroke:#f9a825,color:#000
+  classDef untouched fill:#eeeeee,stroke:#9e9e9e,color:#000
+  classDef high stroke:#c62828,stroke-width:4px
+  class usecase high
+```
+
+### Validate
+
+Validate every Mermaid block before publishing (`mmdc -i d.mmd -o d.svg`, or
+confirm it renders on GitHub). An unrendered block fails silently. If neither is
+possible, say the diagram was not validated instead of omitting the note.
 
 ## Output
 
@@ -280,8 +317,12 @@ Group areas under `HIGH`, `MEDIUM`, and `LOW / SKIM`, with a reason for
 each classification.
 
 #### Critical flows
-Show the most important end-to-end paths, referencing a diagram when one is
-available or reconstructed.
+Show the most important end-to-end paths, referencing the diagrams below by name.
+
+#### Diagrams
+1 to 3 Mermaid diagrams chosen per the **Diagrams** rules, each with its source
+label (PR/plan diagram or reconstructed) and a one-line caption of what to
+verify. Replace with a one-line "No diagram: <reason>" when skipped.
 
 #### Decisions to validate
 List meaningful behavior, architecture, reliability, or contract decisions.
@@ -299,7 +340,8 @@ while preparing the guide.
 ## Principles
 
 - Allocate attention instead of maximizing review coverage.
-- Treat diagrams as aids: use the PR's, or reconstruct and label your own.
+- Use diagrams as review maps: the PR's when it exists, otherwise reconstructed
+  and labeled; at most 3, tied to risk.
 - Prefer behavior and decisions over file count.
 - Treat risk as contextual, not as a numeric score.
 - Explain why an area deserves deep review or only a skim.
