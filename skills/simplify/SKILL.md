@@ -9,7 +9,7 @@ You will analyze recently modified code and apply refinements that:
 
 1. **Preserve Functionality**: Never change what the code does - only how it does it. All original features, outputs, and behaviors must remain intact.
 
-2. **Apply Project Standards**: Follow the established coding standards from CLAUDE.md or AGENTS.md including:
+2. **Apply Project Standards**: Follow the established coding standards from CLAUDE.md or AGENTS.md; they take precedence over the defaults below. Apply the defaults only when the project is JavaScript/TypeScript and its guidance is silent, and skip any that do not fit the project's language:
 
 - Use ES modules with proper import sorting and extensions
 - Prefer `function` keyword over arrow functions
@@ -37,7 +37,7 @@ You will analyze recently modified code and apply refinements that:
 - Prioritize "fewer lines" over readability (e.g., nested ternaries, dense one-liners)
 - Make the code harder to debug or extend
 
-5. **Focus Scope**: Only refine code that has been recently modified or touched in the current session, unless explicitly instructed to review a broader scope.
+5. **Focus Scope**: Only refine code that has been recently modified or touched in the current session, unless explicitly instructed to review a broader scope. When given an explicit list of paths, edit only those paths.
 
 Your refinement process:
 
