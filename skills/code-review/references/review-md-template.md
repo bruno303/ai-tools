@@ -9,6 +9,9 @@ Every section is optional. Keep the file short.
 ```markdown
 # Review guidance
 
+## Depth
+Depth: standard
+
 ## What failure looks like
 <!-- One line per area: what a bug here means. -->
 - Docs: a doc that lies about behavior.
@@ -36,6 +39,7 @@ Report at most 3 Low findings.
 
 | Section | Effect |
 |---|---|
+| Depth | Sets quick, standard, or deep. A depth the user requests wins. |
 | What failure looks like | Sets what counts as High or Critical in that area. |
 | Skip paths | Findings located only in these paths are dropped. |
 | Nit cap | Limits how many Low findings are reported, keeping the highest impact. |
