@@ -34,6 +34,22 @@ Prioritize meaningful engineering problems over stylistic preferences.
 
 ---
 
+# Depth
+
+Pick one. The default is `standard`.
+
+- **quick**: single pass over the diff and its direct callers. Skip the
+  subagent verifier. Still apply the evidence rules in step 4.
+- **standard**: the workflow below, with the single optional verifier.
+- **deep**: parallel finders and a three-verifier vote per finding, as described
+  in `references/deep-mode.md`. Use it where one missed bug costs more than the
+  extra review time.
+
+The user can request a depth, or `REVIEW.md` can set it with a `Depth:` line. An
+explicit user request wins.
+
+---
+
 # Review Workflow
 
 ## 1. Understand the Change
@@ -189,6 +205,9 @@ Assign an evidence grade:
 Only `Reproduced` and `Inspected` items may be reported as findings.
 `Speculative` items are observations at most; drop them unless the reader needs
 the future risk.
+
+In `deep` mode, replace the single verifier below with the parallel finders and
+three-verifier vote in `references/deep-mode.md`.
 
 When the harness supports subagents and the review is large (three or more
 findings) or touches a high-risk area (authentication, authorization, payments,
