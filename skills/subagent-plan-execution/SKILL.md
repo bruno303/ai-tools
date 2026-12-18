@@ -27,6 +27,9 @@ The orchestration workflow uses artifacts under `.agents/plans/`:
   do not re-raise decided items.
 - `review-notes.md` is written by the orchestrator: reviewer observations and
   low-severity items that were not sent to any fixer.
+- `state.md` is written by the orchestrator at every checkpoint: per-task status,
+  baseline tree ids, resolved worker settings, and the next step. A fresh session
+  resumes from it without rereading completed work.
 
 Review diff files are generated artifacts, not worker outputs. Reviewers read
 them. Implementers and fixers may change declared expected output files and
@@ -147,29 +150,8 @@ apply the current worktree with `git add -A` in the temporary index, and write a
 tree. Do not alter the repository's real index. An equivalent snapshot may be
 used in repositories without Git.
 
-For example, an orchestrator can use this pattern, keeping the temporary index
-paths outside the repository:
-
-```bash
-snapshot_tree() {
-  local index_path="$1"
-  if git rev-parse --verify HEAD >/dev/null 2>&1; then
-    GIT_INDEX_FILE="$index_path" git read-tree HEAD
-  else
-    GIT_INDEX_FILE="$index_path" git read-tree --empty
-  fi
-  GIT_INDEX_FILE="$index_path" git add -A -- .
-  GIT_INDEX_FILE="$index_path" git write-tree
-}
-
-snapshot_dir=$(mktemp -d)
-before_tree=$(snapshot_tree "$snapshot_dir/before.index")
-# Dispatch the worker, then snapshot the resulting worktree:
-after_tree=$(snapshot_tree "$snapshot_dir/after.index")
-```
-
-The real orchestrator should clean up `snapshot_dir` after the artifact has
-been generated. The plan, brief, and review artifacts are excluded from
+The helper commands for these snapshots are in `references/git-snapshots.md`;
+load them only when you create a baseline. The plan, brief, and review artifacts are excluded from
 implementation path allowlists. The task report is a separately permitted
 workflow path; it is not an implementation output and is not included in the
 reviewer diff.
@@ -290,7 +272,7 @@ The scoped diff procedure must:
    report or any other workflow artifact. For example:
 
    ```bash
-   git diff --find-renames -U10 "$before_tree" "$after_tree" -- \
+   git diff --find-renames -U3 "$before_tree" "$after_tree" -- \
      "${scoped_diff_paths[@]}" > .agents/plans/review-task-N.diff
    ```
 
@@ -406,10 +388,13 @@ not implementation changes to review.
 Read `references/final_reviewer_prompt.md` and dispatch one fresh reviewer
 worker with:
 
-- the complete plan;
-- all implementation reports;
-- the aggregate diff;
+- the plan path, `.agents/plans/plan.md`;
+- the report paths, `.agents/plans/task-N-report.md` for each task;
+- the aggregate diff path, `.agents/plans/review-final.diff`;
 - `.agents/plans/decisions.md` as `{decisions_path}`.
+
+The reviewer reads these files itself. Do not paste their contents into the
+dispatch prompt; this keeps the reviewer's context to what it actually needs.
 
 That reviewer must apply the full `code-review` skill and inspect the feature
 end-to-end. This is the only full aggregate review.
@@ -460,5 +445,12 @@ model and effort the user chose during worker resolution.
 - Update the user only for meaningful discoveries, decisions, blockers, and
   completion; do not narrate routine task-by-task progress.
 - Do not reread completed task details after their gate passes.
-- At roughly 70% context usage, checkpoint completed tasks, finish the current
-  task, and warn the user.
+- Workers never inherit the orchestrator's history. Keep dispatch prompts to
+  paths and placeholder values only.
+- Set `context-budget` in `plan.md` as a token count for the orchestrator. If it
+  is absent, use 60% of the model's window: long sessions degrade before the
+  window is full, so the budget is set below the limit. When the budget is
+  reached, finish the current task's gate, write `.agents/plans/state.md`, warn
+  the user, and stop. The user resumes in a fresh session.
+- Do not reread reference prompts after dispatch, and do not reread a diff after
+  its reviewer has returned a verdict.
