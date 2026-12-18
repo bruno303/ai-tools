@@ -45,6 +45,11 @@ Pick one. The default is `standard`.
   in `references/deep-mode.md`. Use it where one missed bug costs more than the
   extra review time.
 
+This skill works best when the reviewer is at least as strong as the author
+model. For task-level gates run by a small/fast reviewer, `subagent-plan-execution`
+uses a fixed checklist instead; keep the full review for the final aggregate
+review.
+
 The user can request a depth, or `REVIEW.md` can set it with a `Depth:` line. An
 explicit user request wins.
 

@@ -73,6 +73,15 @@ Record the resolved settings in `.agents/plans/workers.md` (one line per kind:
 profile name, or `general` plus model/variant) so a resumed run does not ask
 again.
 
+**Review mode**:
+
+- Recommended setup: the reviewer is a stronger model than the executor.
+- `review-mode: open | checklist` controls the task-level review. Default
+  `open`. Use `checklist` when the user says the reviewer is a small/fast
+  model, or when `plan.md` sets `review-mode: checklist`. Never infer it from
+  a model name. Record it in `workers.md`.
+- The final aggregate review always uses the full `code-review` skill.
+
 | Workflow role | Kind |
 |---|---|
 | Task implementer | executor |
@@ -302,7 +311,8 @@ The reviewer receives only the task brief, task report, and this scoped diff at
 first. Read `references/reviewer_prompt.md`, fill in `{brief_path}`,
 `{report_path}`, `{diff_path}`, and `{gate_result}` (the latest gate line from
 `state.md`), then dispatch one fresh reviewer
-worker. Do not do broad architectural or end-to-end review at this
+worker. With `review-mode: checklist`, use `references/checklist_reviewer_prompt.md`
+instead (same placeholders). Its result handling is identical. Do not do broad architectural or end-to-end review at this
 stage.
 
 #### Reviewer result handling
