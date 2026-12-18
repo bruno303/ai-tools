@@ -101,3 +101,40 @@ Or run `install-skils.sh`, which also installs external skills (`using-git-workt
 - `analyze-codebase` owns focused repository reconnaissance; it may use the `codebase-reader` profile for unfamiliar or non-trivial areas and falls back to the parent when unavailable. The reader reports evidence only; the parent remains responsible for interpretation and verification.
 - Select the native model profile needed by the coordinating skill; the archived legacy definitions are not part of the active installation.
 - Skills are loaded as needed based on task type (analysis, planning, API/DB changes, verification, review, debugging, language conventions).
+
+## Running with open models
+
+Keep the orchestrator and planner on a stronger model. Open "flash"-tier models (for example DeepSeek or Qwen flash variants) work best as the `executor`. Use one as the `reviewer` only with `review-mode: checklist`.
+
+- **Never copy model IDs from this README.** Use the placeholders below and take real IDs from your provider's model list.
+- **OpenCode:** set `model:` in `opencode/agents/executor.md` (and `reviewer.md`) to `<provider>/<model-id>`. Set `reasoningEffort` only if the provider supports it; otherwise remove it. A model variant can be selected as `<provider>/<model-id>#<variant>`.
+
+  ```yaml
+  ---
+  mode: subagent
+  model: <provider>/<model-id>
+  ---
+  ```
+
+- **Claude Code:** subagent `model:` accepts the IDs your configured endpoint serves. To use an open model, run it behind an Anthropic-compatible gateway and set `model:` in `claude/agents/executor.md` to the ID the gateway exposes. Check the gateway's documentation for that ID.
+
+  ```yaml
+  ---
+  name: executor
+  description: Executor model profile.
+  model: <gateway-model-id>
+  ---
+  ```
+
+- Plan keys that help small models:
+  - `review-mode: checklist` for the reviewer.
+  - `verify-gate:` with the build and lint commands the orchestrator runs after each task.
+  - `context-budget: 100000` for an open-model orchestrator.
+
+  See the "Task fields" section of `skills/plan-implementation/SKILL.md` and `skills/subagent-plan-execution/references/brief_template.md`.
+
+- Tool-calling caveats seen with flash models:
+  - Prefer simple, single-purpose tools; disable MCP servers and tools the task does not need.
+  - Keep tool argument schemas flat (no deeply nested objects).
+  - Write files with the edit or write tool; do not ask the model to emit large diffs or whole files inline in its reply.
+  - Keep handbacks short and in the prompt's fixed format. The orchestrator re-asks once on format errors.
