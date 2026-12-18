@@ -48,6 +48,15 @@ Pick one. The default is `standard`.
 The user can request a depth, or `REVIEW.md` can set it with a `Depth:` line. An
 explicit user request wins.
 
+## Large changes
+
+This skill reviews a change in one pass and cannot cover a large one honestly. If
+the change has more than about 40 files or 3000 changed lines, the hosting diff API
+refuses it (GitHub: more than 300 files), or it mixes a refactor with behaviour
+changes across several modules, use the `code-review-large` skill instead. It
+triages by risk, shards the work, runs mechanical checks and reports coverage. If
+you cannot switch, say in the review that it is a sample and list what was not read.
+
 ---
 
 # Review Workflow
