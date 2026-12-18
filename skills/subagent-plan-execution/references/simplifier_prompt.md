@@ -71,3 +71,44 @@ BLOCKERS:
 Use `NO_CHANGES` when nothing was worth simplifying. Use `BLOCKED` when
 verification cannot be made to pass after reverting your own changes or required
 context is missing. Do not guess.
+
+### Valid example
+```md
+STATUS: OK
+
+FILES_MODIFIED:
+- src/users.ts
+
+SIMPLIFICATIONS:
+- merged two identical null checks in validateUser into one guard
+
+VERIFICATION:
+- command: npm test -- users
+  result: passed
+  notes: 8 passed
+
+BLOCKERS:
+- none
+```
+
+### Invalid example
+```md
+STATUS: DONE
+
+FILES_MODIFIED:
+- src/users.ts
+
+SIMPLIFICATIONS:
+- merged two identical null checks in validateUser into one guard
+
+VERIFICATION:
+- command: npm test -- users
+  result: passed
+  notes: 8 passed
+
+BLOCKERS:
+- none
+```
+Why invalid: `STATUS` must be one of `OK`, `NO_CHANGES`, or `BLOCKED`; `DONE` is not in the list.
+
+Return only the structure above. No text before or after it.

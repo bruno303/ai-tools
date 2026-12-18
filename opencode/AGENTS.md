@@ -19,6 +19,7 @@
 - Keep active agent files limited to harness metadata and model selection.
 - Do not add behavioral prompts, handback schemas, or workflow coordination to active agent files; those belong in skills.
 - The former `architect`, `builder`, `spec-driver`, and prior reviewer prompts are archived under `../archive/opencode/agents/`; they are not active installation inputs.
+- To point profiles at open models, follow `README.md` "Running with open models"; change only `model` and `reasoningEffort`, never add prompts.
 
 ## Verified Commands
 - Syntax check installer: `bash -n install.sh`

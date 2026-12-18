@@ -99,6 +99,43 @@ The plan is the authority a reviewer compares the code against.
 `open-pr` copies these into the PR body; `code-review` compares the code against
 them.
 
+# Task fields
+When the plan is split into tasks (for example for `subagent-plan-execution`), each task lists these mandatory fields, one line each:
+
+- Task: one-sentence observable outcome
+- Files: every path with `(created|modified|deleted|renamed)`
+- Signatures: full signature of every new or changed public symbol, or `none`
+- Test first: test name, file, and what it asserts (input -> expected output)
+- Imitate: one neighbouring file path and the pattern to copy
+- Requirements: numbered, each testable
+- Constraints and non-goals: relevant to this task
+- Out of scope: explicit list of things not to touch
+- Verify: the exact focused command
+- Dependencies: prior tasks relied on, or `none`
+
+Each task obeys the size rule (at most ~3 production files, one focused verify command; otherwise split it), the ambiguity check (a fast model must not be able to implement it two different ways; add the missing signature, data shape, error behaviour, or placement), and the unknown-path rule (write `TBD (resolve during execution prep)`, never guess a path).
+
+Example:
+
+```text
+Task: Reject usernames longer than 32 characters.
+Files: src/users/validation.py (modified); tests/users/test_validation.py (modified)
+Signatures: def validate_username(name: str) -> None (raises ValueError)
+Test first: test_validate_username_rejects_33_chars asserts validate_username("a"*33) raises ValueError
+Imitate: src/users/email_validation.py (same raise-ValueError style)
+Requirements: 1. 32 chars accepted. 2. 33 chars raises ValueError.
+Constraints and non-goals: validation only; no DB change.
+Out of scope: API error mapping; DB column length.
+Verify: pytest tests/users/test_validation.py -q
+Dependencies: none
+```
+
+Optional plan keys read by `subagent-plan-execution` (one line each):
+- `context-budget: <tokens>` – orchestrator token budget.
+- `verify-gate:` – list of build/lint commands the orchestrator runs after each task; `verify-gate: off` disables the gate.
+- `review-mode: open | checklist` – task review style; `checklist` for small/fast reviewers.
+- `simplify: off` – skip the simplify pass.
+
 # Rules
 - Keep the plan grounded in existing repo patterns.
 - Separate confirmed requirements from open questions.
@@ -116,6 +153,6 @@ Provide:
 - open questions still pending
 - proposed design, including the pattern decision or an explicit `none`
 - component and sequence diagrams, unless the change is localized enough to skip them
-- file-by-file implementation plan grounded in repository inspection
+- file-by-file implementation plan grounded in repository inspection, split into tasks with the mandatory task fields when the work has more than one task
 - test strategy
 - risks, migrations, and rollout notes

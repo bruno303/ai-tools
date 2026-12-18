@@ -31,6 +31,7 @@ FINDINGS:
 - severity: critical | high | medium
   file: ...
   line: ...
+  quote: ...
   issue: ...
   failure_path: ...
   evidence_grade: reproduced | inspected
@@ -48,6 +49,11 @@ the wrong outcome), an `evidence_grade` (`reproduced` or `inspected`), and
 Before reporting, ask: what realistic problem does this cause? If you cannot
 name one, it is an observation, not a finding.
 
+Every finding also needs `file`, `line`, and `quote` (the exact code copied
+verbatim from the file or diff, max 3 lines). A finding missing `file`, `line`,
+`quote`, or a concrete `failure_path` is dropped by the orchestrator without
+triage.
+
 Use `STATUS: PASSED` only when there are no critical, high, or medium findings.
 Use `STATUS: CHANGES_REQUESTED` when any critical, high, or medium finding
 exists or the review input is too incomplete for a reliable review. Write
@@ -60,3 +66,45 @@ sent to the fixer; the orchestrator records them in `review-notes.md`.
 Do not manufacture findings or flag stylistic preferences. Every finding must
 be an evidence-backed defect, contract violation, meaningful reliability or
 coverage gap, architectural problem, or concrete maintainability risk.
+
+### Valid example
+```md
+STATUS: CHANGES_REQUESTED
+
+FINDINGS:
+- severity: high
+  file: src/users.ts
+  line: 42
+  quote: return res.status(200).json(user)
+  issue: create endpoint returns 200 instead of 201
+  failure_path: POST /users with valid body returns 200; clients checking for 201 treat it as failure
+  evidence_grade: inspected
+  scope: current
+  evidence: plan requires 201; this diff changed the status code to 200
+  fix: return 201 for successful creation
+
+OBSERVATIONS:
+- error messages in src/users.ts are generic
+```
+
+### Invalid example
+```md
+STATUS: CHANGES_REQUESTED
+
+FINDINGS:
+- severity: medium
+  file: src/users.ts
+  line: 42
+  issue: validation could be stronger
+  failure_path: could break
+  evidence_grade: inspected
+  scope: current
+  evidence: looks risky
+  fix: add more validation
+
+OBSERVATIONS:
+- none
+```
+Why invalid: no `quote` (no copied code) and `failure_path` names no concrete failing scenario; the orchestrator drops it.
+
+Return only the structure above. No text before or after it.
