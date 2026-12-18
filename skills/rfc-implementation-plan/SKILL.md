@@ -75,19 +75,23 @@ semantics. Do not ask for confirmation of established conventions.
 Group work by cohesive outcome rather than by file. Keep a small RFC as one
 task. Split only when there is a real dependency boundary, independent
 ownership, materially different risk, or meaningful validation boundary. Avoid
-file-level microtasks.
+file-level microtasks. A cohesive outcome that exceeds the size rule (at most
+~3 production files, one focused verify command) is split along its validation
+boundary.
 
 Record dependencies explicitly. Default to serial execution. Mark tasks
 parallel-safe only when there is no dependency path and no conflicting
 repository scope. Worktrees and dispatch are execution concerns, not
 responsibilities of this skill.
 
-Every task must have an objective, repository area, expected changes/scope,
-dependencies, and task-level validation. List known files and expected new,
-deleted, or renamed artifacts when repository inspection identifies them with
-confidence, but do not require an exhaustive exact-path allowlist and do not
-guess filenames just to make the plan look concrete. Describe remaining scope
-using modules, directories, interfaces, or boundaries.
+Every task must have the mandatory fields shown in the Output template:
+objective, repository area, files, signatures, test first, imitate,
+requirements, out of scope, dependencies, and validation. Paths confirmed by
+repository inspection are listed exactly; unconfirmed ones are written
+`TBD (resolve during execution prep)` instead of guessed. Add the ambiguity
+check: if a fast implementer could reasonably build the task two different
+ways, add the missing decision (signature, data shape, error behaviour,
+placement) before finishing the plan.
 
 If `subagent-plan-execution` is explicitly invoked later, its existing
 pre-dispatch normalization step owns the exact writable path allowlist and may
@@ -120,16 +124,36 @@ Produce a concise, writable plan with this shape:
 ### Task 1: <cohesive outcome>
 - **Objective:** <observable result>
 - **Repository area:** <paths/modules and boundaries>
-- **Expected changes/scope:** <implementation behavior, interfaces, and tests>
-- **Known files/artifacts:** <known paths and operations when confidently identified; otherwise omit>
+- **Files:** <confirmed paths with `(created|modified|deleted|renamed)`, or `TBD (resolve during execution prep)`>
+- **Signatures:** <full signature of every new or changed public symbol, or `none`>
+- **Test first:** <test name, file, and what it asserts (input -> expected output)>
+- **Imitate:** <one neighbouring file path and the pattern to copy>
+- **Requirements (expected behaviour):** <numbered, each testable>
+- **Out of scope:** <things not to do or touch>
 - **Dependencies:** <none or task IDs>
-- **Validation:** <focused checks and acceptance criteria>
+- **Validation:** <exact verify command and acceptance criteria>
 
 ## Execution notes
 - <serial/parallel rationale and constraints for the execution workflow>
 
 ## Final integration and validation
 - <cross-task checks, rollout/migration checks, and final test command>
+```
+
+Filled task example:
+
+```markdown
+### Task 1: Reject long usernames
+- **Objective:** `validate_username` raises `ValueError` for names longer than 32 characters.
+- **Repository area:** `src/users/` validation, tests in `tests/users/`.
+- **Files:** `src/users/validation.py` (modified), `tests/users/test_validation.py` (modified)
+- **Signatures:** `def validate_username(name: str) -> None`, raises `ValueError`.
+- **Test first:** `test_validate_username_rejects_33_chars` asserts `validate_username("a" * 33)` raises `ValueError`.
+- **Imitate:** `src/users/email_validation.py`, same raise-`ValueError` style.
+- **Requirements (expected behaviour):** 1. 32 characters accepted. 2. 33 characters rejected.
+- **Out of scope:** API error mapping; DB column length.
+- **Dependencies:** none
+- **Validation:** `pytest tests/users/test_validation.py -q` passes, including the new test.
 ```
 
 The plan must contain enough concrete repository scope and acceptance-oriented

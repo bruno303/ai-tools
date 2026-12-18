@@ -125,7 +125,8 @@ Before dispatching workers:
 
 1. Merge adjacent tasks when they are tightly coupled, touch the same area,
    would naturally be implemented and verified together, and do not benefit
-   from an independent checkpoint.
+   from an independent checkpoint. Never merge if the result breaks the size
+   rule in `references/brief_template.md`.
 2. Do not merge tasks that are independent, substantially different in
    context, individually complex, or meaningful checkpoints.
 3. Preserve requirements and dependencies when consolidating tasks. A brief
@@ -177,8 +178,9 @@ execution serial.
 
 Create `.agents/plans/task-N-brief.md` with the task, relevant requirements and
 constraints, dependencies, expected changes, and how to verify them. For merged
-tasks, preserve each task's intent. No fixed section order or verbatim copying
-is required; the brief must give a fresh worker enough context to act safely.
+tasks, preserve each task's intent. The brief must follow
+`references/brief_template.md` (load it when writing the first brief): every
+mandatory field filled, size rule and ambiguity check passed.
 
 Expected outputs must identify every path the worker may create or modify,
 regardless of file type. Represent intentional operations explicitly when
