@@ -51,6 +51,8 @@ demonstrable consequence), it is not a finding. Put it under `OBSERVATIONS`
 instead, or drop it.
 
 Every finding must include:
+- `file` and `line`: the location of the problem.
+- `quote`: the exact code copied verbatim from the diff or file, max 3 lines.
 - `failure_path`: the concrete input/state/sequence that triggers the problem
   and the wrong outcome.
 - `evidence_grade`: `reproduced` (shown by the gate output or a minimal
@@ -58,6 +60,8 @@ Every finding must include:
   or `inspected` (shown by reading the diff or code). Do not report speculation.
 - `scope: current`: the problem is introduced or exposed by this task's diff.
   Pre-existing problems and other tasks' concerns are not findings.
+
+A finding missing `file`, `line`, `quote`, or a concrete `failure_path` is dropped by the orchestrator without triage.
 
 Report at most 5 findings, highest severity first. Do not pad.
 
@@ -72,6 +76,7 @@ FINDINGS:
 - severity: high | medium
   file: ...
   line: ...
+  quote: ...
   issue: ...
   failure_path: ...
   evidence_grade: reproduced | inspected
@@ -92,7 +97,7 @@ under `FINDINGS` when there are none.
 never affect `STATUS` and are never sent to a fixer. Keep it short; omit
 anything not worth a maintainer's attention.
 
-Example (clean review):
+### Valid example (clean)
 ```
 STATUS: PASSED
 
@@ -103,7 +108,7 @@ OBSERVATIONS:
 - error messages in src/users.ts are generic; could name the field
 ```
 
-Example (blocking finding):
+### Valid example (blocking finding)
 ```
 STATUS: CHANGES_REQUESTED
 
@@ -111,6 +116,7 @@ FINDINGS:
 - severity: high
   file: src/users.ts
   line: 42
+  quote: return res.status(200).json(user)
   issue: endpoint returns 200 instead of 201 on create
   failure_path: POST /users with valid body returns 200; clients checking for 201 treat it as failure
   evidence_grade: inspected
@@ -125,3 +131,25 @@ OBSERVATIONS:
 Do not flag stylistic preferences as findings. Only flag items that would cause
 incorrect behavior, violate the spec, or violate established project
 conventions with a demonstrable consequence.
+
+### Invalid example
+```
+STATUS: CHANGES_REQUESTED
+
+FINDINGS:
+- severity: medium
+  file: src/users.ts
+  line: 58
+  issue: error handling could be more robust
+  failure_path: could break
+  evidence_grade: inspected
+  scope: current
+  evidence: the catch block is generic
+  fix: add more specific error types
+
+OBSERVATIONS:
+- none
+```
+Why invalid: no `quote` (no copied code) and `failure_path` names no concrete failing scenario; the orchestrator drops it.
+
+Return only the structure above. No text before or after it.

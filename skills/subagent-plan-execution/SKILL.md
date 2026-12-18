@@ -314,7 +314,7 @@ pass from an ambiguous verdict.
 |---|---|
 | **`STATUS: PASSED`** | Proceed to the task handback gate. |
 | **`STATUS: CHANGES_REQUESTED`** | Run finding triage, then dispatch one fresh executor fixer for a single consolidated fix pass containing only the accepted findings. It may modify only the declared expected outputs and its task report; it must not modify generated diff artifacts. The fixer must rerun the focused verification command and update the report. When it returns `DONE`, run the verification gate again (Step 1c). Regenerate the scoped diff if an updated artifact is needed. Do not re-review the task. |
-| Ambiguous or missing status | Ask a fresh reviewer once for a clear verdict. If it remains unclear, stop and report the blocker. |
+| Ambiguous or missing status | Apply the handback format rule. If still unclear, stop and report the blocker. |
 
 Append the reviewer's `OBSERVATIONS` to `.agents/plans/review-notes.md`; they
 never go to a fixer.
@@ -332,8 +332,9 @@ another task unless the orchestrator or user explicitly chooses to proceed.
 
 Run this before dispatching any fixer (task or final). For each finding:
 
-1. Drop it if it lacks a concrete `failure_path`, has no `evidence_grade`, or is
-   not `scope: current`.
+1. Drop it if it lacks `file`, `line`, `quote`, a concrete `failure_path`, or
+   `evidence_grade`, or is not `scope: current`. Dropped findings are not
+   triaged further.
 2. Drop it (record as an observation) if it is low severity, stylistic, or has
    no realistic consequence.
 3. Reject it if it is demonstrably wrong, or contradicts an earlier entry in
@@ -371,6 +372,20 @@ proceed.
 After the task gate passes, carry forward only changed paths, interfaces,
 blockers, and verification results. Do not paste reports or diffs into later
 prompts.
+
+## Handback format rule
+
+- Every worker prompt ends with a template plus valid and invalid examples.
+- If a worker response does not match its format, re-ask once, quoting the
+  format error (for example, "missing `STATUS:` line" or "finding 2 has no
+  `quote`"). Re-ask the same worker when the runtime can continue it. Otherwise,
+  ask a fresh worker of the same kind only to restate its verdict in the format.
+- Never guess or repair a worker response yourself.
+- If the second response still does not match, treat it as ambiguous and follow
+  that step's ambiguous or blocked handling.
+- Exception: for the final reviewer, re-ask only by continuing the same worker.
+  Never dispatch a second aggregate review. If the same worker cannot be
+  continued, stop and report as today.
 
 ## Step 1.5: Simplify pass
 

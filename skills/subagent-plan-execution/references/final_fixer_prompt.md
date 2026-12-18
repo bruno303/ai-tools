@@ -65,3 +65,32 @@ BLOCKERS:
 Return `STATUS: BLOCKED` when the findings cannot be resolved safely within
 scope, required context is missing, or verification exposes an unresolved
 problem. Do not guess.
+
+### Valid example
+```md
+STATUS: OK
+
+FILES_MODIFIED:
+- src/users.ts
+
+FIX_SUMMARY:
+- return 201 on successful create (finding 1)
+
+VERIFICATION:
+- command: pytest tests/test_users.py
+  result: passed
+  notes: 12 passed
+
+BLOCKERS:
+- none
+```
+
+### Invalid example
+```md
+I changed the status code to 201 and the tests pass.
+
+STATUS: OK
+```
+Why invalid: text appears before `STATUS:`, and the required sections are missing.
+
+Return only the structure above. No text before or after it.

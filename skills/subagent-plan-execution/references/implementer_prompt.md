@@ -49,9 +49,48 @@ BLOCKERS:
 - none
 ```
 
+Filled example of the report:
+```md
+FILES_CHANGED:
+- src/users.py (modified)
+- tests/test_users.py (modified)
+
+DECISIONS:
+- reject empty usernames with ValueError, matching the existing email validator
+
+VERIFICATION:
+- command: pytest tests/test_users.py -k validate_username
+  result: passed
+  notes: 4 passed
+
+DEVIATIONS:
+- none
+
+BLOCKERS:
+- none
+```
+
 ## Response Format
 
 Return exactly one of:
 - `DONE` — implementation is complete and the required verification status has been recorded in the report.
 - `BLOCKED: SCOPE_EXPANSION: <path> — <reason>` — an undeclared path is clearly required to complete the approved task safely.
 - `BLOCKED: <reason>` — you cannot complete the task for another reason. Be specific about what's missing (need more context, ambiguous spec, dependency unavailable, etc.). Do not guess — if you're unsure about something, report BLOCKED with the specific question.
+
+### Valid example
+```
+DONE
+```
+
+### Valid example (scope expansion)
+```
+BLOCKED: SCOPE_EXPANSION: src/users/__init__.py — must export validate_username for the API layer
+```
+
+### Invalid example
+```
+Done! I implemented the validation and all tests pass.
+```
+Why invalid: the response must be exactly one of the listed lines; details go in the report.
+
+Return only the structure above. No text before or after it.
