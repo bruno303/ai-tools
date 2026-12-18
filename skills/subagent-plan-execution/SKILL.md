@@ -27,9 +27,11 @@ The orchestration workflow uses artifacts under `.agents/plans/`:
   do not re-raise decided items.
 - `review-notes.md` is written by the orchestrator: reviewer observations and
   low-severity items that were not sent to any fixer.
+- `gate-task-N.log` is written by the orchestrator when it runs the
+  verification gate (Step 1c).
 - `state.md` is written by the orchestrator at every checkpoint: per-task status,
-  baseline tree ids, resolved worker settings, and the next step. A fresh session
-  resumes from it without rereading completed work.
+  verification gate results, baseline tree ids, resolved worker settings, and the
+  next step. A fresh session resumes from it without rereading completed work.
 
 Review diff files are generated artifacts, not worker outputs. Reviewers read
 them. Implementers and fixers may change declared expected output files and
@@ -227,11 +229,26 @@ a separate report-writing subagent.
 
 | Response | Action |
 |---|---|
-| **DONE** | Proceed to the scoped review. |
+| **DONE** | Run the verification gate (Step 1c). |
 | **BLOCKED: SCOPE_EXPANSION: <path> — <reason>** | Decide whether the path is genuinely required by the approved task. If yes, add it explicitly to the task's expected-output scope/brief and re-dispatch once using the original task baseline. Do not refresh the baseline. If not, keep the scope unchanged and stop or clarify. Never let a worker silently broaden its own scope. |
 | **BLOCKED: <reason>** | Fix the blocker (add context, clarify spec, or split the task) and re-dispatch once. If the retry is blocked, stop the task and report the unresolved blocker; do not retry indefinitely. |
 
-### 1c. Lightweight, task-scoped review
+### 1c. Verification gate
+
+Order per task: **implement -> orchestrator verification gate -> review**. A
+reviewer is dispatched only when the gate is green.
+
+After every implementer or task fixer `DONE`, the orchestrator runs the task's
+`{verify_command}` itself, plus any `verify-gate:` commands declared in
+`plan.md`. Do not trust the worker's self-reported result. On failure, send the
+raw output tail back to the executor as a mechanical fix round (at most 2), then
+escalate to the normal `BLOCKED` handling. Record each gate result in
+`state.md`. `verify-gate: off` in `plan.md` disables the gate.
+
+Load `references/verification-gate.md` for the exact procedure the first time a
+worker returns `DONE`.
+
+### 1d. Lightweight, task-scoped review
 
 First verify that the implementer's report and every expected output exist and
 match the declared operation. Do not require a deleted path to exist; require
@@ -281,7 +298,8 @@ The scoped diff procedure must:
 
 The reviewer receives only the task brief, task report, and this scoped diff at
 first. Read `references/reviewer_prompt.md`, fill in `{brief_path}`,
-`{report_path}`, and `{diff_path}`, then dispatch one fresh reviewer
+`{report_path}`, `{diff_path}`, and `{gate_result}` (the latest gate line from
+`state.md`), then dispatch one fresh reviewer
 worker. Do not do broad architectural or end-to-end review at this
 stage.
 
@@ -293,7 +311,7 @@ pass from an ambiguous verdict.
 | Response | Action |
 |---|---|
 | **`STATUS: PASSED`** | Proceed to the task handback gate. |
-| **`STATUS: CHANGES_REQUESTED`** | Run finding triage, then dispatch one fresh executor fixer for a single consolidated fix pass containing only the accepted findings. It may modify only the declared expected outputs and its task report; it must not modify generated diff artifacts. The fixer must rerun the focused verification command and update the report. Regenerate the scoped diff if an updated artifact is needed. Do not re-review the task. |
+| **`STATUS: CHANGES_REQUESTED`** | Run finding triage, then dispatch one fresh executor fixer for a single consolidated fix pass containing only the accepted findings. It may modify only the declared expected outputs and its task report; it must not modify generated diff artifacts. The fixer must rerun the focused verification command and update the report. When it returns `DONE`, run the verification gate again (Step 1c). Regenerate the scoped diff if an updated artifact is needed. Do not re-review the task. |
 | Ambiguous or missing status | Ask a fresh reviewer once for a clear verdict. If it remains unclear, stop and report the blocker. |
 
 Append the reviewer's `OBSERVATIONS` to `.agents/plans/review-notes.md`; they
@@ -303,7 +321,8 @@ If the reviewer flags something that is demonstrably correct (for example,
 existing behavior compiles, tests pass, and follows the contract), reject that
 specific feedback and proceed. Reviewers can be wrong when they lack context.
 
-If the fixer returns `DONE`, continue to the task handback gate. If it returns
+If the fixer returns `DONE` and the verification gate is green, continue to the
+task handback gate. If it returns
 `BLOCKED`, stop the task and report the unresolved blocker; do not continue to
 another task unless the orchestrator or user explicitly chooses to proceed.
 
@@ -322,24 +341,30 @@ Run this before dispatching any fixer (task or final). For each finding:
 Record every decision, with a one-line reason, in `.agents/plans/decisions.md`.
 If all findings are dropped or rejected, treat the review as passed.
 
-### 1d. Task handback gate
+### 1e. Task handback gate
 
-The implementer, or fixer when one ran, owns focused verification. The
-orchestrator should not automatically rerun the same successful command.
+The implementer, or fixer when one ran, still runs and records focused
+verification. With the verification gate on, the latest green gate result in
+`state.md` is the authoritative evidence; do not run the commands a further
+time here.
 
-Validate the following instead:
+Validate the following:
 
 1. The report is present and identifies changed paths and decisions.
 2. The report contains the exact focused command and its recorded result, with
    any notes needed to make the evidence understandable.
 3. The scope guard passed with no missing or unexpected paths.
 4. Any unavailable or not-applicable check is stated explicitly.
+5. With the gate on, the latest gate result for the task is `passed` or
+   `not_applicable`, and no code changed after it.
 
-Rerun focused verification only when the report lacks required evidence, a
-fixer changed code after the previous result, the plan explicitly requires
-orchestrator-side verification, or there is a concrete reason to distrust the
-result. If verification remains unavailable or fails, record it and continue
-only if the orchestrator or user explicitly chooses to proceed.
+With `verify-gate: off`, the orchestrator should not automatically rerun the
+same successful command. Rerun focused verification only when the report lacks
+required evidence, a fixer changed code after the previous result, the plan
+explicitly requires orchestrator-side verification, or there is a concrete
+reason to distrust the result. If verification remains unavailable or fails,
+record it and continue only if the orchestrator or user explicitly chooses to
+proceed.
 
 After the task gate passes, carry forward only changed paths, interfaces,
 blockers, and verification results. Do not paste reports or diffs into later
