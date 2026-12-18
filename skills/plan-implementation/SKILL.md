@@ -130,6 +130,12 @@ Verify: pytest tests/users/test_validation.py -q
 Dependencies: none
 ```
 
+Optional plan keys read by `subagent-plan-execution` (one line each):
+- `context-budget: <tokens>` – orchestrator token budget.
+- `verify-gate:` – list of build/lint commands the orchestrator runs after each task; `verify-gate: off` disables the gate.
+- `review-mode: open | checklist` – task review style; `checklist` for small/fast reviewers.
+- `simplify: off` – skip the simplify pass.
+
 # Rules
 - Keep the plan grounded in existing repo patterns.
 - Separate confirmed requirements from open questions.

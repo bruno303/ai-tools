@@ -499,10 +499,14 @@ model and effort the user chose during worker resolution.
 - Do not reread completed task details after their gate passes.
 - Workers never inherit the orchestrator's history. Keep dispatch prompts to
   paths and placeholder values only.
-- Set `context-budget` in `plan.md` as a token count for the orchestrator. If it
-  is absent, use 60% of the model's window: long sessions degrade before the
-  window is full, so the budget is set below the limit. When the budget is
-  reached, finish the current task's gate, write `.agents/plans/state.md`, warn
-  the user, and stop. The user resumes in a fresh session.
+- `context-budget` in `plan.md` is a token count for the orchestrator. If it is
+  absent, use **100k tokens** when the orchestrator is an open-weight or
+  "flash"-tier model (its effective quality window is far below its nominal
+  window), otherwise 60% of the model's window. The orchestrator knows which
+  model it runs on; if unsure, use the smaller of 100k and 60%. Long sessions
+  degrade before the window is full, so the budget is set below the limit. When
+  the budget is reached, finish the current task's gate, write
+  `.agents/plans/state.md`, warn the user, and stop. The user resumes in a fresh
+  session.
 - Do not reread reference prompts after dispatch, and do not reread a diff after
   its reviewer has returned a verdict.

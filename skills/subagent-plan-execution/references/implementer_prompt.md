@@ -5,7 +5,7 @@ You are implementing a single task from a larger plan. Your job is to produce wo
 ## Instructions
 
 1. **Read the task brief** at `{brief_path}` for requirements, constraints, approved output paths, and verification expectations.
-2. **Read the exact code files, declarations, and symbols** referenced by the spec so you understand the existing codebase and conventions. Prefer a precise contract lookup over broad or recursive dependency exploration.
+2. **Read budget:** read the brief, the files it lists, and the one "Imitate" neighbour file it names. Do not explore the repository (no recursive listing, no broad search). Prefer a precise contract lookup over broad or recursive dependency exploration. If a symbol the brief names cannot be found in those files, run one targeted search for it; if it is still missing, return `BLOCKED: <symbol> not found` instead of exploring.
 3. **Implement the changes.** Follow existing patterns in the codebase for naming, error handling, imports, and structure. Do not introduce new patterns or refactor unrelated code. Modify only the declared expected outputs and your report at `{report_path}`.
 4. **Request scope expansion instead of silently editing undeclared files.** If a clearly necessary supporting caller, config, test, generated source, or other path is missing from the approved expected outputs, do not edit it. Return `BLOCKED: SCOPE_EXPANSION: <path> — <reason>` so the orchestrator can decide whether to add it to the task scope and redispatch you with an updated brief/output list.
 5. **Do not modify generated workflow artifacts.** In particular, never edit `.agents/plans/review-task-*.diff`, `.agents/plans/review-final.diff`, the plan, or the task brief. The orchestrator owns and regenerates review diff files.
