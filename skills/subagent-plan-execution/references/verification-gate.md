@@ -96,3 +96,13 @@ task-6 gate: off — plan sets verify-gate: off
 ```
 
 Pass the latest gate line to the reviewer as `{gate_result}`.
+
+## Handback when the gate is off
+
+With `verify-gate: off`, the orchestrator should not automatically rerun the
+same successful command. Rerun focused verification only when the report lacks
+required evidence, a fixer changed code after the previous result, the plan
+explicitly requires orchestrator-side verification, or there is a concrete
+reason to distrust the result. If verification remains unavailable or fails,
+record it and continue only if the orchestrator or user explicitly chooses to
+proceed.
