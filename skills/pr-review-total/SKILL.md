@@ -115,6 +115,9 @@ Follow transitive callers of a seed while the path stays in the changed
 behavior. For public or cross-module contracts, go up to about three levels.
 Record each hop in the ledger.
 
+Write the index (seeds, consumers, and the hops) to a file in the scratchpad
+directory. Later steps read that file, so the index is built once.
+
 ## 5. Read the changed files
 
 Read every file in the diff in full, not only the changed hunks. Mark each
@@ -134,9 +137,57 @@ A file that matches becomes `read` and goes through step 4. A file that does not
 match gets `unaffected: <query>`. Any file the sweep cannot rule out and the
 budget does not cover stays `unverified`, and the report lists it.
 
-## 7. Review
+## 7. Shard and dispatch subagents
 
-Apply the rules below to every `read` file.
+Run this step when the `read` set is too large for one agent to read in full.
+Otherwise, review in the main agent and skip to step 8.
+
+**Shards.** Group the `read` files by module. Files that change together or
+depend on each other stay in one shard. Each shard stays under a fixed size of
+lines to read; start around a few thousand lines and adjust after the first
+measured run. Assign every file to exactly one shard, and record the shard in
+the ledger.
+
+**Dispatch.** Use `general-purpose` subagents. Run at most 5 at the same time:
+send up to 5 Agent calls in one message, and when one finishes, start the next
+shard. Continue until the queue is empty.
+
+**Subagent prompt.** Each subagent receives, in its prompt:
+
+- the intent summary from step 2;
+- its shard's file list and the path to the index file;
+- the seeds and consumers relevant to its shard;
+- the review rules from step 8 and the evidence rules;
+- the output format below.
+
+The subagent reads its files in full, does not edit or write files, and does
+not approve or merge.
+
+**Output format.** Each subagent returns two sections:
+
+- `LEDGER`: one line per file in its shard, as `path | status | note`. Status is
+  `read`, `unaffected`, or `skipped`. `unverified` is allowed only with a reason.
+- `FINDINGS`: one line per finding, as
+  `file | line | severity | title | scenario | evidence`.
+
+**Merge (main agent).**
+
+- Check that every shard returned, and that every file in it has a status. Retry
+  a shard that failed or left files without status, once. Mark files still
+  missing as `unverified`.
+- Merge the findings, and combine duplicates that name the same file and line.
+- Run the cross-shard pass in the main agent for impact hops that cross shard
+  boundaries (step 4).
+- Verify each finding in step 9 in the main agent, not in the subagent that
+  reported it.
+
+**Cost.** Each subagent uses its own context, so total tokens grow with the
+number of shards. The coverage section reports how many shards and subagents ran.
+
+## 8. Review rules
+
+Apply the rules below to every `read` file, in the main agent or in each shard's
+subagent.
 
 Look for, in priority order:
 
@@ -165,7 +216,7 @@ Severity:
 - **IMPORTANT**: a likely bug in a plausible scenario, or a doc that is now false.
 - **QUESTION**: you cannot confirm it, or the issue and the PR disagree.
 
-## 8. Verify
+## 9. Verify
 
 For each finding, reread the code, including the consumer, and try to refute it.
 Drop what does not survive.
@@ -173,14 +224,14 @@ Drop what does not survive.
 Analysis is not capped. The report is: at most 10 findings, ordered by severity.
 List the rest by title under "Also found".
 
-## 9. Output
+## 10. Output
 
 - **Summary**: intent found (or that none existed), counts per severity, overall
   risk.
 - **Coverage**, from the ledger: the count of `read`, `unaffected`, `skipped`, and
-  `unverified` files; the index queries that were run; and the hops that were not
-  followed. If any file is `unverified`, say so first, and say the review is
-  incomplete.
+  `unverified` files; the index queries that were run; the hops that were not
+  followed; and the number of shards and subagents used. If any file is
+  `unverified`, say so first, and say the review is incomplete.
 - **Findings**, each as `**[SEVERITY] file:line — title**`, with the problem, the
   scenario, the evidence, and a suggested fix when it is clear.
 - With `--comment`, publish with
