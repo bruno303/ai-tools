@@ -154,26 +154,59 @@ def brew_formula_exists(formula: str) -> bool:
         return False
 
 
+def _project_install(tool: dict, mgrs: dict) -> dict:
+    out = {"command": tool["install"]["project"], "where": "worktree (project environment)", "needs_confirmation": True}
+    fb = tool.get("global_fallback")
+    if fb and mgrs["brew"] and "brew" in fb:
+        out["global_fallback"] = fb["brew"] + "   (version may differ from the one the project pins)"
+    return out
+
+
+def _brew_note(tool: dict, verify: bool) -> str | None:
+    if not (tool.get("formula") and verify):
+        return None
+    if brew_formula_exists(tool["formula"]):
+        return "formula found by `brew info`"
+    return "formula NOT found; check the name or use another route"
+
+
 def pick_install(tool: dict, mgrs: dict, verify: bool) -> dict:
     """Choose the install command that fits this machine. Never runs it."""
     inst = tool["install"]
     if tool["kind"] == "project":
-        out = {"command": inst["project"], "where": "worktree (project environment)", "needs_confirmation": True}
-        fb = tool.get("global_fallback")
-        if fb and mgrs["brew"] and "brew" in fb:
-            out["global_fallback"] = fb["brew"] + "   (version may differ from the one the project pins)"
-        return out
+        return _project_install(tool, mgrs)
     for mgr in ("brew", "go", "pipx", "docker"):
         if mgr in inst and mgrs.get(mgr):
-            cmd = inst[mgr]
-            note = None
-            if mgr == "brew" and tool.get("formula") and verify:
-                ok = brew_formula_exists(tool["formula"])
-                note = "formula found by `brew info`" if ok else "formula NOT found; check the name or use another route"
-            return {"command": cmd, "where": "global (%s)" % mgr, "needs_confirmation": True, "note": note}
+            note = _brew_note(tool, verify) if mgr == "brew" else None
+            return {"command": inst[mgr], "where": "global (%s)" % mgr, "needs_confirmation": True, "note": note}
     other = inst.get("other") or inst.get("apt") or next(iter(inst.values()))
     return {"command": other, "where": "manual", "needs_confirmation": True,
             "note": "no supported package manager found for the automatic routes"}
+
+
+def print_report(result: dict, rows: list[dict]) -> None:
+    m = result["machine"]
+    print("machine: %s %s | package managers: %s" % (m["os"], m["arch"], ", ".join(m["package_managers"]) or "none"))
+    print("repo:    %s | detected: %s\n" % (result["repo"], ", ".join(result["stacks"]) or "nothing specific"))
+    missing = [r for r in rows if not r["available"]]
+    for r in rows:
+        mark = "ok     " if r["available"] else "MISSING"
+        print("[%s] %-18s %-30s %s" % (mark, r["name"], r["needed_for"], r["path"] or ""))
+    if missing:
+        print("\nTo get the missing tools (nothing was installed; every command needs your confirmation):")
+        for r in missing:
+            i = r["install"]
+            print("\n- %s  [%s]" % (r["name"], r["kind"]))
+            print("    what:    %s" % r["purpose"])
+            print("    use:     %s" % r["usage"])
+            print("    install: %s    <- %s" % (i["command"], i["where"]))
+            if i.get("note"):
+                print("    note:    %s" % i["note"])
+            if i.get("global_fallback"):
+                print("    or:      %s" % i["global_fallback"])
+    else:
+        print("\nAll applicable tools are available.")
+
 
 
 def main() -> None:
@@ -182,7 +215,9 @@ def main() -> None:
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--no-verify", action="store_true")
     a = ap.parse_args()
-    repo = os.path.abspath(a.repo)
+    repo = os.path.realpath(a.repo)
+    if not os.path.isdir(repo):
+        raise SystemExit("--repo is not a directory: %r" % a.repo)
 
     mgrs = managers()
     stacks = detect_stacks(repo)
@@ -206,27 +241,7 @@ def main() -> None:
         print(json.dumps(result, indent=2))
         return
 
-    m = result["machine"]
-    print("machine: %s %s | package managers: %s" % (m["os"], m["arch"], ", ".join(m["package_managers"]) or "none"))
-    print("repo:    %s | detected: %s\n" % (repo, ", ".join(result["stacks"]) or "nothing specific"))
-    missing = [r for r in rows if not r["available"]]
-    for r in rows:
-        mark = "ok     " if r["available"] else "MISSING"
-        print("[%s] %-18s %-30s %s" % (mark, r["name"], r["needed_for"], r["path"] or ""))
-    if missing:
-        print("\nTo get the missing tools (nothing was installed; every command needs your confirmation):")
-        for r in missing:
-            i = r["install"]
-            print("\n- %s  [%s]" % (r["name"], r["kind"]))
-            print("    what:    %s" % r["purpose"])
-            print("    use:     %s" % r["usage"])
-            print("    install: %s    <- %s" % (i["command"], i["where"]))
-            if i.get("note"):
-                print("    note:    %s" % i["note"])
-            if i.get("global_fallback"):
-                print("    or:      %s" % i["global_fallback"])
-    else:
-        print("\nAll applicable tools are available.")
+    print_report(result, rows)
 
 
 if __name__ == "__main__":

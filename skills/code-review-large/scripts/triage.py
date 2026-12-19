@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import Counter, defaultdict
 
 LARGE_FILES = 40
@@ -47,15 +49,17 @@ CONFIG = re.compile(r"\.(toml|ini|cfg|ya?ml|json|env[^/]*)$|(^|/)\.env")
 # session is a domain concept (a chat session), not an authentication one. Add it back
 # through a repo's REVIEW.md "Always check" list when it really is auth there.
 SENSITIVE = re.compile(
-    r"auth|authz|authn|security|guard|identity|token|crypto|secret|credential|permission|policy|"
-    r"login|sso|oauth|cors|csrf|rbac|(^|[/_.-])(origin|acl)([/_.-]|$)",
+    r"auth|security|guard|identity|token|crypto|secret|credential|permission|policy|"
+    r"login|sso|oauth|cors|csrf|rbac",
     re.I,
 )
+SENSITIVE_WORD = re.compile(r"(^|[/_.-])(origin|acl)([/_.-]|$)", re.I)
 CONCURRENCY = re.compile(
     r"apply|commit|lock|transaction|versioning|version|store|repository|bulk|import|restore|"
     r"queue|worker|retry|idempot|precondition|atomic",
     re.I,
 )
+SRC_EXT = re.compile(r"\.(py|go|ts|tsx|js|jsx|java|kt|rs|rb|cs|sh)$")
 AGENT_FILE = re.compile(r"(^|/)(AGENTS|CLAUDE|REVIEW)\.md$|(^|/)\.claude/|(^|/)\.agents/|SKILL\.md$")
 
 # Score = what the kind of file is worth + churn + the bonuses below. Docs, seed and
@@ -71,6 +75,26 @@ STANDARD_AT = 3.0
 # (changed-lines multiplier, files multiplier) over --max-lines / --max-files.
 # Lower-risk tiers get bigger shards: they are read faster and need fewer agents.
 TIER_LIMITS = {"deep": (1.0, 1.0), "standard": (1.5, 1.5), "skim": (2.0, 2.0)}
+
+
+REF_OK = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/@~^+-]*$")
+REPO_OK = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+def checked_ref(value: str, what: str) -> str:
+    """Refuse values git or gh could read as an option (leading '-') or a shell-ish token."""
+    if not REF_OK.match(value) or ".." in value.replace("...", ""):
+        sys.exit("invalid %s: %r" % (what, value))
+    return value
+
+
+def checked_out_path(value: str) -> str:
+    """Only write the report under the current directory or the system temp directory."""
+    target = os.path.realpath(value)
+    roots = [os.path.realpath(os.getcwd()), os.path.realpath(tempfile.gettempdir())]
+    if not any(os.path.commonpath([target, r]) == r for r in roots):
+        sys.exit("--out must be inside the current directory or the temp directory: %r" % value)
+    return target
 
 
 def run(cmd: list[str]) -> str:
@@ -134,30 +158,17 @@ def files_from_git(base: str, head: str) -> tuple[list[dict], dict]:
     return files, info
 
 
-def classify(f: dict) -> dict:
-    path, status = f["path"], f["status"]
-    churn = f["additions"] + f["deletions"]
-    if GENERATED.search(path):
-        kind = "generated"
-    elif TEST.search(path):
-        kind = "test"
-    elif SEED.search(path):
-        kind = "seed"
-    elif MIGRATION.search(path):
-        kind = "migration"
-    elif DEPLOY.search(path):
-        kind = "deploy"
-    elif DOCS.search(path):
-        kind = "docs"
-    elif CONFIG.search(path):
-        kind = "config"
-    elif re.search(r"\.(py|go|ts|tsx|js|jsx|java|kt|rs|rb|cs|sh)$", path):
-        kind = "src"
-    else:
-        kind = "other"
+def kind_of(path: str) -> str:
+    for kind, rx in (("generated", GENERATED), ("test", TEST), ("seed", SEED), ("migration", MIGRATION),
+                     ("deploy", DEPLOY), ("docs", DOCS), ("config", CONFIG)):
+        if rx.search(path):
+            return kind
+    return "src" if SRC_EXT.search(path) else "other"
 
+
+def flags_of(path: str, status: str, kind: str) -> list[str]:
     flags = []
-    if SENSITIVE.search(path) and kind not in ("docs", "generated", "seed"):
+    if (SENSITIVE.search(path) or SENSITIVE_WORD.search(path)) and kind not in ("docs", "generated", "seed"):
         flags.append("sensitive")
     if CONCURRENCY.search(path) and kind == "src":
         flags.append("state-or-concurrency")
@@ -167,8 +178,10 @@ def classify(f: dict) -> dict:
         flags.append("removed-code")
     if status == "removed" and kind == "test":
         flags.append("removed-test")
-    pure_move = status == "renamed" and churn <= 2
+    return flags
 
+
+def score_of(kind: str, churn: int, flags: list[str]) -> float:
     score = KIND_WEIGHT.get(kind, 0.0) + min(churn, 400) / 100.0
     if "sensitive" in flags:
         # A test of a sensitive module matters less than the module itself.
@@ -179,19 +192,30 @@ def classify(f: dict) -> dict:
         score += REMOVED_WEIGHT
     if "agent-instructions" in flags:
         score += AGENT_FILE_WEIGHT
+    return score
 
+
+def tier_of(kind: str, pure_move: bool, score: float) -> tuple[str, str]:
     if kind == "generated":
-        tier, why = "skip", "generated or lock file: verify by regeneration/diff tool, not by reading"
-    elif pure_move:
-        tier, why = "skip", "pure move/rename: confirm with git diff -M, no content change"
-    elif kind in ("docs", "seed"):
-        tier, why = "docs", "checked against code by the claims ledger, not read as code"
-    elif score >= DEEP_AT:
-        tier, why = "deep", "score %.1f >= %.0f" % (score, DEEP_AT)
-    elif score >= STANDARD_AT:
-        tier, why = "standard", "score %.1f" % score
-    else:
-        tier, why = "skim", "score %.1f" % score
+        return "skip", "generated or lock file: verify by regeneration/diff tool, not by reading"
+    if pure_move:
+        return "skip", "pure move/rename: confirm with git diff -M, no content change"
+    if kind in ("docs", "seed"):
+        return "docs", "checked against code by the claims ledger, not read as code"
+    if score >= DEEP_AT:
+        return "deep", "score %.1f >= %.0f" % (score, DEEP_AT)
+    if score >= STANDARD_AT:
+        return "standard", "score %.1f" % score
+    return "skim", "score %.1f" % score
+
+
+def classify(f: dict) -> dict:
+    path, status = f["path"], f["status"]
+    churn = f["additions"] + f["deletions"]
+    kind = kind_of(path)
+    flags = flags_of(path, status, kind)
+    score = score_of(kind, churn, flags)
+    tier, why = tier_of(kind, status == "renamed" and churn <= 2, score)
     return dict(f, kind=kind, flags=flags, churn=churn, score=round(score, 1), tier=tier, why=why)
 
 
@@ -263,6 +287,21 @@ def _shard(tier: str, items: list[dict], shard_area) -> dict:
     }
 
 
+def print_summary(result: dict, shards: list[dict], deep_n: int, std_n: int) -> None:
+    t = result["totals"]
+    print("files=%d lines=%d commits=%d large=%s" % (t["files"], t["changed_lines"], t["commits"], result["is_large"]), file=sys.stderr)
+    print("status:", t["by_status"], file=sys.stderr)
+    print("kind:  ", t["by_kind"], file=sys.stderr)
+    print("tier:  ", dict(t["by_tier"]), file=sys.stderr)
+    print("shards:", len(shards), "(deep %d, standard %d)" % (deep_n, std_n), file=sys.stderr)
+    for s in shards:
+        print("  %s %-8s %5d lines %3d files  max=%.1f  %s" % (s["id"], s["tier"], s["changed_lines"], s["files"], s["max_score"], s["area"]), file=sys.stderr)
+    for label in ("removed_tests", "agent_instruction_files"):
+        if result[label]:
+            print("%s: %d" % (label, len(result[label])), file=sys.stderr)
+
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pr", type=int)
@@ -276,9 +315,11 @@ def main() -> None:
     a = ap.parse_args()
 
     if a.pr:
+        if a.repo and not REPO_OK.match(a.repo):
+            sys.exit("invalid --repo (expected owner/name): %r" % a.repo)
         raw, info = files_from_pr(a.pr, a.repo)
     elif a.base and a.head:
-        raw, info = files_from_git(a.base, a.head)
+        raw, info = files_from_git(checked_ref(a.base, "--base"), checked_ref(a.head, "--head"))
     else:
         ap.error("give --pr N, or --base REF and --head REF")
 
@@ -321,22 +362,12 @@ def main() -> None:
     }
     text = json.dumps(result, indent=2)
     if a.out:
-        with open(a.out, "w") as fh:
+        with open(checked_out_path(a.out), "w") as fh:
             fh.write(text)
     else:
         print(text)
     if a.summary:
-        t = result["totals"]
-        print("files=%d lines=%d commits=%d large=%s" % (t["files"], t["changed_lines"], t["commits"], result["is_large"]), file=sys.stderr)
-        print("status:", t["by_status"], file=sys.stderr)
-        print("kind:  ", t["by_kind"], file=sys.stderr)
-        print("tier:  ", dict(t["by_tier"]), file=sys.stderr)
-        print("shards:", len(shards), "(deep %d, standard %d)" % (deep_n, std_n), file=sys.stderr)
-        for s in shards:
-            print("  %s %-8s %5d lines %3d files  max=%.1f  %s" % (s["id"], s["tier"], s["changed_lines"], s["files"], s["max_score"], s["area"]), file=sys.stderr)
-        for label in ("removed_tests", "agent_instruction_files"):
-            if result[label]:
-                print("%s: %d" % (label, len(result[label])), file=sys.stderr)
+        print_summary(result, shards, deep_n, std_n)
 
 
 if __name__ == "__main__":
