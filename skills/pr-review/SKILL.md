@@ -63,10 +63,17 @@ record that in the coverage report and continue with what you have. The
 files endpoint returns at most 3000 files and omits `patch` for large files,
 so git diff is the reliable source for changed files.
 
-**Large PRs.** When the PR has hundreds of files, do not read them all. Group
-changed files by module, rank the groups by risk (public contracts, auth,
-money, persistence, concurrency, config first; generated code, docs and
-formatting last), and review in that order.
+**Ledger first.** Before reviewing, write a ledger with one row per file in
+`git diff --name-status`. Each row gets a status: `reviewed`, `reviewed: no
+issues`, or `skipped: <reason>`. The only valid skip reasons are lockfiles,
+generated code, and binary files. Ranking by risk decides the order of review,
+never whether a file is reviewed. A PR with 500 changed files gets 500 rows.
+
+**Big PRs.** Split the changed files into chunks by module, each small enough
+to read in full with the context it needs. Review every chunk completely. When
+subagents are available and the user asked for them, give each chunk its own
+subagent. Then run a cross-chunk pass over the impact set from step 3, because
+breakage often crosses chunk boundaries.
 
 ## 2. Discover the intent
 
@@ -122,6 +129,10 @@ call site and check whether it still holds under the new behavior.
 
 ## 4. Review
 
+A review with zero findings is reported as clean only when the ledger shows
+every non-skipped file as reviewed and the impact set was checked. Otherwise
+report "no findings in the parts reviewed" and list what was not reviewed.
+
 Look for, in priority order:
 
 1. **Logic bugs**: inverted conditions, off-by-one errors, unhandled null,
@@ -169,10 +180,10 @@ severity. If more survive, list the rest by title under "Also found".
 
 - **Summary**: the intent you found, the issues you used (or that none existed),
   the count per severity, and the overall risk.
-- **Coverage**: the impact areas you inspected, and the ones you did not reach
-  (for example, a service you could not check, a rate-limit stop, or a file group
-  skipped on a large PR). Say it plainly; the reader needs to know what the
-  review did not see.
+- **Coverage**: the ledger counts (reviewed, reviewed with no issues, skipped
+  with reason, not reached), then the impact areas you inspected and the ones
+  you did not reach (for example, a service you could not check or a rate-limit
+  stop). Say it plainly; the reader needs to know what the review did not see.
 - **Findings**, each in this form: `**[SEVERITY] file:line — title**`, followed
   by the problem, the scenario, the evidence, and a suggested fix when it is
   clear.
