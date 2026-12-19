@@ -201,7 +201,8 @@ latent risk that fails verification to Observations.
 
 ## Step 7. Report
 
-Use `references/report-template.md`. It must contain, in this order: verdict and
+Use `references/report-template.md`. Follow the "Writing Style" section of
+`code-review`: plain words, short sentences, the point first. It must contain, in this order: verdict and
 count, the coverage table, findings, decisions to confirm, observations, the
 claims ledger result, the mechanical checks, and what is not verified.
 

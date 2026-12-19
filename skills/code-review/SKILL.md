@@ -498,6 +498,27 @@ Do not inflate severity.
 
 ---
 
+# Writing Style
+
+Write so a busy engineer understands each point on the first read.
+
+- Use plain, everyday words. Prefer "use" to "utilize", "fix" to "remediate",
+  "break" to "regress".
+- Short sentences. One idea each. Lead with the point, then the reason.
+- Say what happens, not what "may potentially" happen. Name the file, the input
+  and the result: "`save()` writes the file before it checks the size, so a
+  too-large input leaves a broken file on disk."
+- Each field of a finding is one to three sentences. Cut background the author
+  already knows.
+- No filler ("it is worth noting", "it should be mentioned"), no hedging stacks
+  ("might possibly"), no praise padding. If you are unsure, move the item to
+  Observations instead of softening the wording.
+- Keep technical terms that are the real name of the thing (a type, a flag, a
+  protocol). Explain a term only when the reader may not know it.
+- Write in the language the user is using.
+
+---
+
 # Finding Format
 
 For every issue, use this structure:

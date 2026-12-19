@@ -3,6 +3,11 @@
 Write the report in the language the user is using. Keep finding text short; the
 coverage table is what makes the report trustworthy.
 
+Use plain words and short sentences, as in `code-review`'s "Writing Style". Lead
+with the point. Say what breaks and when, in one to three sentences per field. No
+filler, no hedging; if you are unsure, put it in Observations. Table cells hold a
+few words, not sentences.
+
 ```markdown
 # Review of <title> (<PR or range>)
 
