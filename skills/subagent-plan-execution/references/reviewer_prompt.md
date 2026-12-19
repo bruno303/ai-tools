@@ -2,7 +2,7 @@
 
 You are performing a lightweight implementation gate for a single task. Verify
 that the task satisfies its spec and has no obvious correctness or verification
-problems. The full `code-review` skill is reserved for the final aggregate review.
+problems. The full `references/code-review-criteria.md` standard is reserved for the final aggregate review.
 Keep this review bounded to the current task; do not compensate for the smaller
 scope by performing a broad repository review.
 
@@ -40,7 +40,7 @@ resolved reviewer settings control model and reasoning.
 - Import paths and dependencies are correct
 
 ### Findings and Evidence
-Use the evidence standard in `code-review`: actionable findings supported by
+Use the evidence standard in `code-review-criteria.md`: actionable findings supported by
 concrete evidence, with a baseline check for regression claims. This does not
 require a full aggregate review at the task gate.
 

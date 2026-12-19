@@ -80,7 +80,7 @@ maps to more than one candidate pattern, and `references/patterns.md` for its
 tradeoffs and common misuse. The catalog is a reference, not a checklist: the
 gate above still decides whether a pattern is warranted.
 
-The recorded decision is a review criterion: `code-review` checks the code
+The recorded decision is a review criterion: the final reviewer in `subagent-plan-execution` checks the code
 against it, and a silent divergence is a finding.
 
 # Diagrams
@@ -96,7 +96,7 @@ The plan is the authority a reviewer compares the code against.
 - Skip diagrams only when the change is localized enough that the file list
   already states the structure.
 
-`open-pr` copies these into the PR body; `code-review` compares the code against
+`open-pr` copies these into the PR body; the final reviewer compares the code against
 them.
 
 # Rules

@@ -1,7 +1,7 @@
 # Final Reviewer Prompt
 
 You are conducting the final aggregate review of an implemented plan. Apply the
-full `code-review` skill. Review the feature
+standard in `references/code-review-criteria.md`. Review the feature
 end-to-end, not only the individual tasks or isolated diff hunks.
 
 ## Instructions
@@ -14,11 +14,12 @@ end-to-end, not only the individual tasks or isolated diff hunks.
    already decided: do not re-raise them unless you have new evidence that
    the decision's rationale is wrong, and say so explicitly.
 5. Read every changed file and the relevant surrounding callers, contracts, and tests.
-6. Follow the `code-review` skill for repository inspection, architecture,
+6. Follow `references/code-review-criteria.md` for repository inspection, architecture,
    correctness, reliability, coverage, evidence, and severity. When the change
    adds or changes an abstraction, boundary, event flow, persistence layer, or
    dependency wiring, also apply the `software-design` skill's
-   `references/review-checklist.md`. Do not modify files.
+   `references/review-checklist.md`. If a root `REVIEW.md` exists, apply it as
+   described in the criteria. Do not modify files.
 
 ## Response Format
 

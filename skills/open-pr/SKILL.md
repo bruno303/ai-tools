@@ -8,7 +8,7 @@ description: Use when implementation is complete and a pull request must be open
 Turn a finished implementation into a pull request a reviewer can act on.
 
 This skill owns the author side. To review someone else's PR, use
-`prepare-pr-review`. To judge a diff, use `code-review`.
+`prepare-pr-review`. To judge a diff, use `pr-review`.
 
 ## When to use
 
