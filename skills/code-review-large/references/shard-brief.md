@@ -25,7 +25,8 @@ CLAIMS THAT TOUCH YOUR FILES
   <ids and text from the claims ledger>
 
 HOW TO REVIEW
-  Apply the criteria, severity scale and evidence rules of the `code-review` skill.
+  Apply the severity scale, evidence grades and scope rules of
+  `references/review-contract.md`.
   You may and should read outside your shard: callers, consumers, contracts, the
   baseline version of anything changed or deleted.
   For every deleted or weakened guard, validation, check, log or test in your

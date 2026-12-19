@@ -16,9 +16,9 @@ A large review fails in a specific way: it looks complete while most of the chan
 was never read. This skill exists to make coverage explicit and to spend the review
 budget where a missed bug costs the most.
 
-It orchestrates. The review criteria, severity scale, evidence grades and finding
-format are those of the `code-review` skill; read its `SKILL.md` and apply them to
-every shard. Do not restate or relax them here.
+It orchestrates. The severity scale, evidence grades, finding format, verdict and
+writing style are in `references/review-contract.md`, which mirrors the `code-review`
+skill. Apply it to every shard and do not relax it.
 
 ## Rules that hold for the whole run
 
@@ -201,12 +201,13 @@ latent risk that fails verification to Observations.
 
 ## Step 7. Report
 
-Use `references/report-template.md`. Follow the "Writing Style" section of
-`code-review`: plain words, short sentences, the point first. It must contain, in this order: verdict and
+Use `references/report-template.md` and the writing style in
+`references/review-contract.md`: plain words, short sentences, the point first. It
+must contain, in this order: verdict and
 count, the coverage table, findings, decisions to confirm, observations, the
 claims ledger result, the mechanical checks, and what is not verified.
 
-The overall assessment follows `code-review`, with one added rule: if any `deep`
+The verdict follows `references/review-contract.md`, with one added rule: if any `deep`
 shard was not reviewed or any mechanical check that guards a `deep` area could not
 run, do not choose **Approve**. Say the review is incomplete and name the gap.
 
