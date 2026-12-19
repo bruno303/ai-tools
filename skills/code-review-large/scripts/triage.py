@@ -6,7 +6,7 @@ metadata (path, status, line counts), never file contents, so it works for a
 pull request whose diff the hosting API refuses to return (GitHub: > 300 files).
 
 Usage:
-  triage.py --pr 127 [--repo owner/name]        # metadata via `gh api`, no checkout
+  triage.py --pr 127 --repo owner/name         # metadata via `gh api`, no checkout
   triage.py --base origin/master --head HEAD    # local git, merge-base diff
 Options:
   --max-lines N   changed lines per shard   (default 2500)
@@ -33,8 +33,8 @@ GITHUB_DIFF_FILE_LIMIT = 300
 
 GENERATED = re.compile(
     r"(^|/)(poetry\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum|Cargo\.lock|uv\.lock)$"
-    r"|(^|/)(openapi|swagger)[^/]*\.(json|ya?ml)$|(^|/)openapi/.*\.(json|ya?ml|ts)$"
-    r"|\.generated\.|_generated\.|\.pb\.go$|\.snap$|(^|/)schema\.d\.ts$|(^|/)(dist|build|vendor|node_modules)/"
+    r"|(^|/)(openapi|swagger)[^/]*\.(json|ya?ml)$|(^|/)openapi/.*\.(json|ya?ml)$"
+    r"|\.generated\.|_generated\.|\.pb\.go$|\.snap$|(^|/)schema\.d\.ts$|(^|/)(dist|vendor|node_modules)/"
 )
 TEST = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|_test\.(go|py)$|\.(test|spec)\.[jt]sx?$")
 DOCS = re.compile(r"\.(md|mdx|rst|txt)$|(^|/)docs?/")
@@ -43,7 +43,7 @@ DEPLOY = re.compile(
     r"(^|/)(Dockerfile[^/]*|entrypoint[^/]*|compose[^/]*\.ya?ml|Makefile|helm|charts?|k8s|terraform)(/|$)"
     r"|(^|/)\.github/workflows/|catalog-info\.ya?ml$"
 )
-MIGRATION = re.compile(r"(^|/)(migrations?|alembic|versions)/|\.sql$|alembic\.ini$|(^|/)schema[^/]*\.")
+MIGRATION = re.compile(r"(^|/)(migrations?|alembic)/|\.sql$|alembic\.ini$")
 CONFIG = re.compile(r"\.(toml|ini|cfg|ya?ml|json|env[^/]*)$|(^|/)\.env")
 # Path words that mean a trust boundary. Deliberately NOT "session": in many codebases a
 # session is a domain concept (a chat session), not an authentication one. Add it back
@@ -59,7 +59,7 @@ CONCURRENCY = re.compile(
     r"queue|worker|retry|idempot|precondition|atomic",
     re.I,
 )
-SRC_EXT = re.compile(r"\.(py|go|ts|tsx|js|jsx|java|kt|rs|rb|cs|sh)$")
+SRC_EXT = re.compile(r"\.(py|go|ts|tsx|js|jsx|java|kt|scala|rs|rb|cs|php|swift|c|cc|cpp|h|hpp|vue|svelte|sh)$")
 AGENT_FILE = re.compile(r"(^|/)(AGENTS|CLAUDE|REVIEW)\.md$|(^|/)\.claude/|(^|/)\.agents/|SKILL\.md$")
 
 # Score = what the kind of file is worth + churn + the bonuses below. Docs, seed and
@@ -104,9 +104,7 @@ def run(cmd: list[str]) -> str:
     return out.stdout
 
 
-def files_from_pr(pr: int, repo: str | None) -> tuple[list[dict], dict]:
-    if not repo:
-        repo = run(["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).strip()
+def files_from_pr(pr: int, repo: str) -> tuple[list[dict], dict]:
     raw = run([
         "gh", "api", "--paginate", "repos/%s/pulls/%d/files" % (repo, pr),
         "--jq", r'.[] | [.filename, .status, (.additions|tostring), (.deletions|tostring), (.previous_filename // "")] | @tsv',
@@ -115,11 +113,14 @@ def files_from_pr(pr: int, repo: str | None) -> tuple[list[dict], dict]:
     for line in raw.splitlines():
         path, status, add, dele, prev = (line.split("\t") + [""] * 5)[:5]
         files.append({"path": path, "status": status, "additions": int(add), "deletions": int(dele), "previous": prev or None})
-    meta = json.loads(run(["gh", "pr", "view", str(pr), "--repo", repo, "--json", "title,state,baseRefName,headRefName,commits"]))
+    meta = json.loads(run(["gh", "api", "repos/%s/pulls/%d" % (repo, pr)]))
+    commits = run([
+        "gh", "api", "--paginate", "repos/%s/pulls/%d/commits" % (repo, pr),
+        "--jq", ".[].commit.message | split(\"\\n\")[0]",
+    ]).splitlines()
     info = {
         "source": "pr", "repo": repo, "pr": pr, "title": meta["title"], "state": meta["state"],
-        "base": meta["baseRefName"], "head": meta["headRefName"],
-        "commits": [c["messageHeadline"] for c in meta["commits"]],
+        "base": meta["base"]["ref"], "head": meta["head"]["ref"], "commits": commits,
     }
     return files, info
 
@@ -174,7 +175,7 @@ def flags_of(path: str, status: str, kind: str) -> list[str]:
         flags.append("state-or-concurrency")
     if AGENT_FILE.search(path):
         flags.append("agent-instructions")
-    if status == "removed" and kind == "src":
+    if status == "removed" and kind not in ("docs", "generated", "seed", "test"):
         flags.append("removed-code")
     if status == "removed" and kind == "test":
         flags.append("removed-test")
@@ -215,7 +216,7 @@ def classify(f: dict) -> dict:
     kind = kind_of(path)
     flags = flags_of(path, status, kind)
     score = score_of(kind, churn, flags)
-    tier, why = tier_of(kind, status == "renamed" and churn <= 2, score)
+    tier, why = tier_of(kind, status == "renamed" and churn == 0, score)
     return dict(f, kind=kind, flags=flags, churn=churn, score=round(score, 1), tier=tier, why=why)
 
 
@@ -315,8 +316,8 @@ def main() -> None:
     a = ap.parse_args()
 
     if a.pr:
-        if a.repo and not REPO_OK.match(a.repo):
-            sys.exit("invalid --repo (expected owner/name): %r" % a.repo)
+        if not a.repo or not REPO_OK.match(a.repo):
+            sys.exit("--pr needs --repo owner/name")
         raw, info = files_from_pr(a.pr, a.repo)
     elif a.base and a.head:
         raw, info = files_from_git(checked_ref(a.base, "--base"), checked_ref(a.head, "--head"))

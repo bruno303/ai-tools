@@ -1,230 +1,152 @@
 ---
 name: code-review-large
 description: >-
-  Review a change too large for one pass: a pull request with more than ~40 files
-  or ~3000 changed lines, one the hosting diff API refuses (GitHub rejects more
-  than 300 files), many commits, a refactor mixed with behaviour changes, or any
-  large change touching authentication, migrations, deploy or wire contracts.
-  Triages by risk, shards the review across subagents, runs mechanical checks,
-  verifies findings independently and reports exactly what was and was not
-  covered. For small changes use `code-review` instead.
+  Review a change too large for one pass: more than ~40 files or ~3000 changed
+  lines, a diff the hosting API refuses (GitHub: more than 300 files), or a
+  refactor mixed with behaviour changes. Triages by risk, reviews in shards, and
+  reports what was and was not read. For small changes use `code-review`.
 ---
 
 # Code Review (large changes)
 
-A large review fails in a specific way: it looks complete while most of the change
-was never read. This skill exists to make coverage explicit and to spend the review
-budget where a missed bug costs the most.
+A large review fails when it looks complete but most of the change was never read.
+This skill makes coverage visible and spends review effort where a missed bug costs
+the most. Apply the finding standard of `code-review` (severity, evidence, finding
+format, scope, `REVIEW.md` filters) to every shard. Do not relax it.
 
-It orchestrates. The severity scale, evidence grades, finding format, verdict and
-writing style are in `references/review-contract.md`, which mirrors the `code-review`
-skill. Apply it to every shard and do not relax it.
+## Rules
 
-## Rules that hold for the whole run
+1. Report coverage honestly. Every file is reviewed, skimmed, mechanically checked,
+   or not reviewed. A sample says so.
+2. Take project rules from the base: `git show <base>:AGENTS.md` (and `CLAUDE.md`,
+   `REVIEW.md`). If the change edits them, review the edit.
+3. Do not comment, approve, push or edit tracked files. Build output in a throwaway
+   worktree is fine.
+4. Report only what a quoted line or a check result supports. Anything else goes to
+   Observations.
 
-1. **Never claim coverage you do not have.** Every file ends in the report as
-   reviewed, skimmed, mechanically checked, or not reviewed. A review that read a
-   sample must say so.
-2. **Deterministic before judgment.** Run the triage script and the mechanical
-   checks before any model reading. They are cheap and produce `Reproduced` evidence.
-3. **Rules come from the base, not the head.** Read `AGENTS.md`, `CLAUDE.md` and
-   `REVIEW.md` with `git show <base>:<path>`. If the change edits them (the triage
-   lists `agent_instruction_files`), review that edit as a finding target and do
-   not let the new text excuse the code that depends on it.
-4. **Read-only.** Do not post comments, approve, push or edit the repository.
-   Publishing is a separate step the user asks for.
-5. **Absence is evidence too.** "A guard was deleted and nothing replaces it" and
-   "tests were removed and the new contract is uncovered" are valid findings. Their
-   proof is the `Check` you ran (a grep, a test run), not a quoted line.
+## 1. Get the change
 
-## Step 0. Acquire the change
+- Metadata: `gh api repos/OWNER/REPO/pulls/N`, its commits at `.../pulls/N/commits`,
+  and existing review comments at `.../pulls/N/comments`. Do not use `gh pr view` or
+  `gh pr diff` on a large PR: the first is GraphQL, the second stops at 300 files.
+- Content: `git fetch origin pull/N/head:review-N`, then a worktree of that ref in the
+  scratchpad. Ask before the first fetch unless the user already allowed it. If the
+  content cannot be fetched, stop after triage and say so. Do not review from file names.
+- Note what the author already raised or resolved, so you do not repeat it.
 
-Do not use `gh pr diff` for a large PR: it fails above 300 files.
-
-- Metadata: `gh pr view N --json title,body,state,baseRefName,headRefName,commits,reviews`
-  and the review threads from `gh api repos/OWNER/REPO/pulls/N/comments`.
-  Read the description and any reading guide the author wrote; they are the
-  intended behaviour and often the best map of the change.
-- Content: use a worktree of the head. Fetching a ref and adding a worktree changes
-  local state, so ask first unless the user already allowed it. Never switch the
-  user's branch or touch their uncommitted work. If you cannot get content, say so
-  and stop at triage; do not review from file names.
-- Baseline: the merge-base with the target branch. For a merged PR, the merge
-  commit's first parent.
-- Existing review comments: note what is already raised or resolved so you do not
-  repeat it. Treat the author's stated reasons as context, not as proof.
-
-## Step 1. Triage and shard
+## 2. Triage
 
 ```bash
-python3 -I <skill-dir>/scripts/triage.py --pr N --summary --out /tmp/triage.json
-python3 -I <skill-dir>/scripts/triage.py --base origin/main --head HEAD --summary --out /tmp/triage.json
+python3 -I <skill-dir>/scripts/triage.py --pr N --repo OWNER/REPO --summary --out <scratch>/triage.json
+python3 -I <skill-dir>/scripts/triage.py --base <base> --head <head> --summary --out <scratch>/triage.json
 ```
 
-The script reads metadata only (path, status, line counts), so the PR mode needs
-no checkout. It returns tiers, shards, removed code and tests, behaviour and
-breaking commits, and instruction files that changed. Tiers:
+Use one of the two. The script reads metadata only and returns tiers, shards, removed
+code and tests, and changed agent-instruction files.
 
-| Tier | Meaning | Treatment |
-|---|---|---|
-| `deep` | sensitive, stateful, large or deleted source | 3 finders per shard, one per dimension group |
-| `standard` | ordinary source and tests | 1 finder per shard |
-| `skim` | small or low-risk | 1 finder per batch, looking only for red flags |
-| `docs` | markdown, seed data | not read as code; checked by the claims ledger (Step 3) |
-| `skip` | generated, lock files, pure moves | verified by regeneration or `git diff -M`, not by reading |
-
-The scoring is path-based and approximate. Adjust it when you know better (promote
-a shard that holds the core algorithm, demote a vendored directory) and write the
-reason down in the report. Show the user the plan: shards per tier, estimated
-finder runs, and the checks you will run. If the estimate exceeds about 40 agent
-runs, ask before spending it.
-
-## Step 2. Mechanical pre-pass
-
-### 2a. Check the tools, and offer to install what is missing
-
-Run the check against the worktree of the head (project tools such as an import
-contract checker exist only in the head's own lockfile, so the base can miss them):
-
-```bash
-python3 -I <skill-dir>/scripts/check_tools.py --repo <worktree>
-```
-
-It detects the stacks, finds each tool (project environment first, then `PATH`) and,
-for the missing ones, prints what it is for, how this skill uses it, and the install
-command that fits this machine's package manager. Show the user that table. Then:
-
-- **Ask before installing, tool by tool or as one batch the user approves.** The
-  script never installs. Do not install anything the user did not approve.
-- **Project tools** (the repository's linter, import contracts, node dependencies)
-  are installed with the repository's own mechanism **inside the worktree**
-  (`poetry install --with dev`, `npm ci`), so versions match the lockfile. Never
-  edit the repository's manifests to add a tool, and do not install a global version
-  of a tool the project pins: the rules can differ.
-- **Global tools** (`oasdiff`, `gitleaks`, `hadolint`, `actionlint`, `golangci-lint`)
-  use the package manager the script chose. No `sudo` without an explicit yes, and
-  no `curl | sh` installers.
-- Installing project dependencies may need private registry credentials. If it
-  fails for that reason, stop, report it, and record the tool as `not run`; do not
-  work around the registry.
-- A tool the user declines or that fails to install is `not run` in the report, with
-  the reason. It is never a silent skip and never a finding.
-
-### 2b. Run the checks
-
-Use `run-verification` for the repository's own commands, on the head and, for
-behaviour-preservation claims, on the base. Run what the stack offers and record
-each as `passed`, `failed`, or `not run` with the reason:
-
-- tests, lint, type check, build; coverage base versus head when available
-- architecture or import-boundary checks the repository already has
-- API contract diff (for example `oasdiff` on the OpenAPI documents) when an API changed
-- migrations from an empty database and from the base schema, when any changed
-- image or deploy build when Dockerfiles, entrypoints or compose files changed
-- a `grep` for names the change removed or renamed, to find stale references and
-  stale vocabulary in code and docs
-- `gitleaks` over the commit range, and `hadolint` / `actionlint` on changed
-  Dockerfiles and workflows, when installed
-
-The exact commands and what each tool proves are in `check_tools.py`'s output.
-
-Whatever the author listed as not verified, and whatever you could not run, goes
-into the report's "Not verified" list. Do not turn it into a finding without a trigger.
-
-## Step 3. Intent and claims ledger
-
-Build a table of checkable claims from the description, the ADRs or RFC the change
-cites, and the commit messages:
-
-```
-C01 | source: ADR 0006 | claim: reads go to the database on every request, no process cache | check: grep for caches in the read path | result: ...
-```
-
-Verify each against the code in the worktree. Classify commits by type: `refactor`
-commits are expected to preserve behaviour (verify with tests and `git diff -M
---color-moved`); `feat`, `fix`, `perf` and any `!` commit are behaviour changes and
-get a behaviour review. A claim the code contradicts is a coherence finding. A claim
-that is only `proposed` and already shipped is a "decision to confirm", not a defect.
-
-## Step 4. Shard review
-
-Dispatch read-only subagents in parallel, in batches. Give each the brief in
-`references/shard-brief.md`: its file list, the worktree and base paths, the
-purpose of the change, the relevant repository guidance (from the base), and the
-claims that touch its files. A finder needs repository access, not only a diff,
-because it must follow callers and contracts outside its shard.
-
-- `deep` shards get three finders, each with a different dimension group:
-  1. correctness and reliability (concurrency, atomicity, idempotency, failure paths)
-  2. security, trust boundaries and removed code (what each deleted guard, check
-     or test defended, and what replaces it)
-  3. feature coherence, contracts and tests (cross-shard agreement, wire and schema
-     compatibility, coverage of changed and removed behaviour)
-- `standard` shards get one finder covering all dimensions.
-- `skim` batches look only for red flags: debug leftovers, secrets, accidental
-  edits, and files that do not belong to the stated purpose.
-
-Finders return candidates only (id, location, claim, quoted evidence or check,
-failure path, scope). They do not assign severity.
-
-## Step 5. Cross-cutting pass
-
-One agent, or you, reads across shard seams, because the worst large-change bugs
-live there:
-
-- a symbol, schema or contract changed in one shard and consumed in another, or
-  outside the diff (other services, the UI, generated clients)
-- two implementations of one rule, possibly in different languages, changed
-  differently
-- the removed-code ledger (`removed_code` and `removed_tests` from triage): for each
-  removal, what it protected and whether something now does
-- renames and moves: content changed inside a move is easy to miss
-- documentation and ADR drift against the code
-- the order of the commits, if a bug was introduced and then fixed within the PR
-
-## Step 6. Verify with a budget
-
-Merge duplicates, then verify by severity potential:
-
-| Candidate | Verifiers |
+| Tier | Treatment |
 |---|---|
-| likely Critical or High, or touching auth, persistence, wire compatibility | 3, each with a different stance (confirm it; try to refute it; reproduce it by running something) |
-| likely Medium | 1 |
-| likely Low | none; keep the 3 highest-impact and drop the rest |
+| `deep` | sensitive, stateful, large or deleted source: 3 finders per shard |
+| `standard` | ordinary source and tests: 1 finder per shard |
+| `skim` | low risk: red-flag pass only |
+| `docs` | not read as code; checked by the claims step |
+| `skip` | generated files and lock files: confirm by regeneration, not by reading |
 
-A verifier gets the candidate's claim, location and failure path and read access to
-the worktree. It does not get the finder's reasoning or the other verdicts. It
-returns `CONFIRMED`, `REFUTED` or `UNSURE` with a quoted line or the result of a
-check; a verdict without one counts as `UNSURE`. Keep a finding on 2 of 3
-`CONFIRMED` (for a single verifier, on `CONFIRMED`). Record the split. Move a real
-latent risk that fails verification to Observations.
+Triage uses paths and sizes, not meaning. Before you trust it, skim the largest files
+in each lower tier, and record every tier change in the report. Show the user the
+shard plan and the estimated agent runs.
 
-## Step 7. Report
+## 3. Mechanical checks
 
-Use `references/report-template.md` and the writing style in
-`references/review-contract.md`: plain words, short sentences, the point first. It
-must contain, in this order: verdict and
-count, the coverage table, findings, decisions to confirm, observations, the
-claims ledger result, the mechanical checks, and what is not verified.
+Run the repository's own checks on the head, and on the base for behaviour claims,
+with `run-verification`: tests, lint, types, build. Add these when the change touches
+them: a grep for names the change removed, an API contract diff, migrations from an
+empty database, an image build, and `gitleaks` over the commit range.
 
-The verdict follows `references/review-contract.md`, with one added rule: if any `deep`
-shard was not reviewed or any mechanical check that guards a `deep` area could not
-run, do not choose **Approve**. Say the review is incomplete and name the gap.
+Each check is `passed`, `failed` or `not run`, with a reason. `check_tools.py --repo
+<worktree>` lists the tools that are missing and how to install them.
+
+- Ask before installing anything. Never use `sudo` or `curl | sh`.
+- Project dependencies run the PR's own code (npm lifecycle scripts, Python build
+  backends). Say so when you ask. Prefer `npm ci --ignore-scripts`.
+- A declined or failed install is `not run`, with the reason. Do not work around a
+  private registry.
+
+## 4. Intent and claims
+
+List the claims in the description, the cited design records and the commit messages.
+Check each against the code. `refactor` commits should keep behaviour; `feat`, `fix`
+and `perf` change it, so review them as behaviour changes. A claim the code
+contradicts is a coherence finding.
+
+## 5. Shard review
+
+Dispatch one subagent per shard, in parallel. If subagents are not available, run the
+shards yourself, one at a time, with the same brief. Give each subagent:
+
+- its file list, the worktree and base paths, and the purpose of the change;
+- the base's project rules that apply to those files;
+- the claims that touch those files;
+- an instruction to read outside its shard (callers, consumers, contracts) and to
+  return candidates only: location, claim, evidence, failure path, scope. It assigns
+  no severity.
+
+`deep` shards get three finders, each with one focus: correctness and reliability;
+security and every removed guard, check or test (what it protected, and what replaces
+it); contracts and tests. `skim` shards get a red-flag pass for debug leftovers,
+secrets and files that do not fit the purpose.
+
+A file is reviewed only if its finder lists it as read. Any other file in the shard
+goes into the report as "not reviewed".
+
+## 6. Cross-cutting pass
+
+Read across shard seams. Check: a symbol changed in one shard and used in another or
+outside the diff; one rule implemented twice and changed in only one place; each
+removed protection in `removed_code` and `removed_tests`, and what now does its job;
+content moved or renamed; a commit that fixes a bug introduced earlier in the same PR.
+
+## 7. Verify
+
+Merge duplicate candidates. Then:
+
+- Likely Critical or High, or touching auth, persistence or wire compatibility: three
+  verifiers. One confirms, one tries to refute, one reproduces. Keep the finding on 2
+  of 3 confirmations.
+- Likely Medium: one verifier. Keep it if it confirms.
+- Likely Low: report as an observation, without verification.
+
+A verifier gets the claim, the location, the failure path and the worktree. It does not
+get the finder's reasoning or the other verdicts. Count verifier runs in the plan. Ask
+before the total passes about 40 agent runs.
+
+## 8. Report
+
+Write the report in plain words, short sentences, the point first. Sections, in order:
+
+1. **Verdict and counts.** One of: Approve, Approve with minor concerns, Changes
+   requested, Major redesign required. Write `Incomplete` and name the gap when a `deep`
+   shard or a check guarding a `deep` area did not run. Never approve in that case.
+2. **Coverage.** A table: tier, files, lines, how reviewed, how many reviewed. Then the
+   "Not reviewed" list, with reasons, and every tier change.
+3. **Findings.** Highest severity first. Use the `code-review` finding format. Put
+   pre-existing findings in their own group.
+4. **Decisions to confirm.** Deliberate choices that lower a protection or change a
+   contract. They are not defects; a person decides.
+5. **Observations.** Latent risks and unverified items, with no severity.
+6. **Checks run.** Each check with its result, including the ones not run.
+7. **Not verified.** What the author left unverified, and what you could not run.
 
 ## Re-reviews
 
-Keep a findings ledger (id, file, claim, status, reason) in the scratchpad or at a
-path the user names, never in the repository. On the next round, review the commits
-since the recorded head plus code they affect, skip findings the author resolved
-with a stated reason, and name a repeatable mistake as one class with every
-occurrence.
+Keep a ledger (id, file, status, reason) in the scratchpad, not in the repository. On
+the next round, review only the new commits and the code they touch. Do not repeat a
+finding the author resolved with a reason. If the same mistake appears more than once,
+report it as one class and list every occurrence.
 
-## Limits of this skill
+## Limits
 
-- Triage is by path and size, not by meaning. A critical algorithm in a plainly
-  named file can land in a lower tier. Skim the largest files of each lower tier
-  before you trust the tiers.
-- Agents agree with themselves. Three verifiers from one model reduce false
-  positives but do not make them independent; the mechanical checks are the
-  stronger evidence.
-- It does not decide to merge, approve or request changes on the PR itself.
+- Triage is by path and size. A critical file with a plain name can land in a lower tier.
+- Verifiers from one model are not independent. The checks are stronger evidence.
+- This skill does not approve, comment on or merge the pull request.
