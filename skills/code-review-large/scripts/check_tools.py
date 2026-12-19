@@ -89,7 +89,7 @@ TOOLS = [
         "name": "node dependencies", "bin": None, "stack": "node", "kind": "project", "needed_for": "tsc / vitest / eslint",
         "purpose": "The repository's own node_modules, which provide tsc, vitest and eslint at the pinned versions.",
         "usage": "npx tsc --noEmit;  npx vitest run;  npx eslint .",
-        "install": {"project": "in the worktree: npm ci   (or pnpm i --frozen-lockfile / yarn --immutable, matching the lockfile)"},
+        "install": {"project": "in the worktree: npm ci --ignore-scripts   (or pnpm i --frozen-lockfile --ignore-scripts / yarn --immutable --mode=skip-build)"},
         "probe": "node_modules",
     },
     {
