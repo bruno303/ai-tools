@@ -1,13 +1,14 @@
 ---
 name: pr-review
 description: >-
-  Review a GitHub pull request from its URL, looking at the whole project and
-  not only the diff. Discover the linked issue and the PR's intent on its own,
-  trace the impact of changed symbols into callers, shared state, tests, docs,
-  and contracts that were not touched, then look for logic bugs, security
-  problems, business-rule conflicts, and stale documentation. Use when the user
-  asks to review a PR or passes a PR link. Reports only evidence-backed
-  findings, states what it could not cover, and never approves or merges.
+  Review a GitHub pull request from its URL, covering the whole repository and
+  not only the diff. Starts from the diff, reads every changed file in full,
+  indexes references to the changed symbols across the repository, and reads each
+  dependent file, including consumers that were not edited and non-code consumers
+  such as config, SQL, schemas, and generated clients. Large PRs are sharded across
+  up to 5 subagents. Reports findings with evidence, states exactly what was read
+  and what was not, and never approves or merges. Use when the user asks to review
+  a PR or passes a PR link.
 argument-hint: <pr-url> [--comment]
 ---
 
@@ -21,18 +22,17 @@ followed by `--comment`.
 - Without `--comment`, the result goes to the terminal only.
 - With `--comment`, publish the review on the PR.
 
-The diff is the starting point, not the boundary. A change can break code that
-was never edited: a caller that relies on the old return value, a job that reads
-the same table, a doc that describes the old behavior, a test that now passes
-for the wrong reason. Your job is to find those.
+This skill reads more code than a diff review, and reports coverage at the file
+level. Its goal: every file in the repository is either read or proven unaffected
+by an index query. Breakage in code that was not edited is the main thing it
+looks for.
+
+Use `gh api` (REST) only for metadata. Do not use `gh pr view`, `gh issue view`,
+or GraphQL.
 
 ## 1. Collect the data
 
-Use the cheapest source that gives you what you need, and do not stop at the
-first limit you hit.
-
-**Git first, for code.** Fetch the code locally and read it with git and the
-filesystem:
+**Git first, for code.**
 
 ```
 git fetch origin pull/{n}/head:pr-{n}
@@ -40,160 +40,205 @@ git fetch origin {base.ref}
 git diff --name-status {base.sha}...{head.sha}
 ```
 
-Use the merge base for the diff. Read full files at `head.sha`, and read the
-base versions with `git show {base.sha}:path` when you need to compare behavior.
+Check out `head.sha`. Read base versions with `git show {base.sha}:path` when
+you need to compare behavior.
 
-**API for metadata only.** Use `gh api` (REST) for what git does not hold:
+**API for metadata only.**
 
-- `gh api repos/{owner}/{repo}/pulls/{n}`: title, body, base and head refs, SHAs,
-  draft state.
-- `gh api --paginate repos/{owner}/{repo}/pulls/{n}/commits`: commit messages.
-  Use `per_page=100`. Note that the endpoint returns at most 250 commits; if
-  there are more, use git log.
+- `gh api repos/{owner}/{repo}/pulls/{n}`: title, body, refs, SHAs, draft state.
+- `gh api --paginate repos/{owner}/{repo}/pulls/{n}/commits` (`per_page=100`):
+  commit messages. The endpoint returns at most 250 commits; use git log beyond
+  that.
 - `gh api --paginate repos/{owner}/{repo}/issues/{n}/comments`: PR conversation.
-- Issues and their comments, for the intent (step 2).
+- Linked issues and their comments, for intent (step 2).
 
-Use `gh api` only for what git cannot provide. Do not use `gh pr view`,
-`gh issue view`, or GraphQL.
-
-**Limits and backoff.** REST calls are rate-limited. Check the budget with
-`gh api rate_limit` before a large run. On a 403 or 429, read `retry-after` or
-`x-ratelimit-reset`, wait, and retry. Do not loop. If the budget runs out,
-record that in the coverage report and continue with what you have. The
-files endpoint returns at most 3000 files and omits `patch` for large files,
-so git diff is the reliable source for changed files.
-
-**Ledger first.** Before reviewing, write a ledger with one row per file in
-`git diff --name-status`. Each row gets a status: `reviewed`, `reviewed: no
-issues`, or `skipped: <reason>`. The only valid skip reasons are lockfiles,
-generated code, and binary files. Ranking by risk decides the order of review,
-never whether a file is reviewed. A PR with 500 changed files gets 500 rows.
-
-**Big PRs.** Split the changed files into chunks by module, each small enough
-to read in full with the context it needs. Review every chunk completely. When
-subagents are available and the user asked for them, give each chunk its own
-subagent. Then run a cross-chunk pass over the impact set from step 3, because
-breakage often crosses chunk boundaries.
+**Limits and backoff.** Check `gh api rate_limit` before a large run. On a 403 or
+429, honor `retry-after` or `x-ratelimit-reset`, wait, and retry. If the budget
+runs out, record it in the coverage report and continue with what you have.
 
 ## 2. Discover the intent
 
-1. Search the PR body, the commit messages, and the title for closing keywords
-   and references: `(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d+`, bare `#N`,
+1. Search the PR body, commit messages, and title for closing keywords and
+   references: `(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#\d+`, bare `#N`,
    `owner/repo#N`, and issue URLs.
-2. Check the head branch name for an issue number (`feat/123-...`).
-3. For each issue found (at most 3), read the body and the comments. Look for
-   acceptance criteria and business decisions. Decisions often sit in comments.
-4. If the issue is an epic or has a referenced parent, read one level up, no
-   further.
-5. If there is no issue, use the PR body and the commit messages, and state that
-   assumption at the top of the review.
-6. Summarize the intent in 3 to 5 lines before reviewing.
+2. Check the head branch name for an issue number.
+3. For each issue found (at most 3), read the body and comments for acceptance
+   criteria and business decisions.
+4. If there is no issue, use the PR body and commits, and state that assumption.
+5. Summarize the intent in 3 to 5 lines.
 
 If the issue and the PR disagree, or the PR does something the issue does not
-ask for, record a **QUESTION** finding for the author.
+ask for, record a **QUESTION** finding.
 
-## 3. Map the impact across the project
+## 3. Build the ledger
 
-Start from the changed symbols, then follow them through the whole repository.
+Write a ledger before reviewing: one row per file in the whole repository, not
+only the diff.
 
-**Seeds.** From the diff, list what actually changed in behavior: functions,
-methods, types, constants, config keys, environment variables, routes, CLI
-flags, database columns and migrations, queue and event names, serialized
-field names, error types, default values, and ordering or timing assumptions.
+- **Changed files** (from `git diff --name-status`): status `to-read`.
+- **All other tracked files**: status `unverified`, from `git ls-files`.
 
-**Expansion.** For each seed, search the whole repository, not only the changed
-files:
+Each row ends with one of these statuses:
+
+- `read`: the file was read in full, and it was checked.
+- `unaffected: <query>`: an index query showed the file does not reference any
+  seed symbol, contract, or shared state. Name the query.
+- `skipped: <reason>`: only for binary files, and for lockfiles and generated
+  code that no consumer depends on in a way the index can see. Name the reason.
+
+A file never reaches the end of the run as `unverified`. If it does, the run is
+incomplete, and the report says so.
+
+## 4. Seed the impact
+
+From the changed files, list what changed in behavior: functions, methods,
+types, constants, config keys, environment variables, routes, CLI flags, database
+columns and migrations, queue and event names, serialized field names, error
+types, default values, ordering, and timing assumptions.
+
+For each seed, build the reference index across the whole repository:
 
 - Callers and importers, with `git grep` or `rg`, including dynamic references
   (reflection, string-based routing, dependency-injection config, plugin
-  registries).
+  registries, reflection-driven serializers).
 - Shared state: anything that reads or writes the same table, key, cache entry,
-  file, topic, or environment variable, including jobs, scripts, and
-  migrations.
+  file, topic, or environment variable, including jobs, scripts, and migrations.
 - Non-code consumers: YAML, JSON, SQL, Terraform, Helm, Dockerfiles, CI config,
-  frontend code, OpenAPI or protobuf schemas, and generated clients. A changed
-  field name often breaks one of them silently.
-- Tests that exercise the seeds, and tests that should exist but do not.
-- Docs, READMEs, `CHANGELOG`, and comments that describe the old or the new
-  behavior.
+  frontend code, OpenAPI and protobuf schemas, generated clients.
+- Tests that exercise the seeds, and docs, READMEs, and `CHANGELOG` that describe
+  the old or new behavior.
 
-Follow transitive callers only for public or cross-module contracts, and only
-up to about three levels. Stop when the path leaves the changed behavior.
+Read every file in the index. Mark it `read`. A grep hit is a lead, not evidence:
+open the call site and check whether it still holds under the new behavior.
 
-**Impact set.** Write it down as a short list: each seed, where it is used
-outside the diff, and what the consumer assumes. This list is what the review in
-step 4 checks.
+Follow transitive callers of a seed while the path stays in the changed
+behavior. For public or cross-module contracts, go up to about three levels.
+Record each hop in the ledger.
 
-Read the files in the impact set. A grep hit is a lead, not evidence. Open the
-call site and check whether it still holds under the new behavior.
+Write the index (seeds, consumers, and the hops) to a file in the scratchpad
+directory. Later steps read that file, so the index is built once.
 
-## 4. Review
+## 5. Read the changed files
 
-A review with zero findings is reported as clean only when the ledger shows
-every non-skipped file as reviewed and the impact set was checked. Otherwise
-report "no findings in the parts reviewed" and list what was not reviewed.
+Read every file in the diff in full, not only the changed hunks. Mark each
+`read`. Changed hunks alone miss the surrounding invariants.
+
+## 6. Sweep the rest of the repository
+
+For files that are `unverified` after steps 4 and 5, run a cheap pass to decide
+whether they relate to the change:
+
+- Search for the changed module names, package paths, and contract identifiers.
+- Search for the same names as strings, because dynamic references use strings.
+- Check config, schema, and migration files by name, since they often refer to
+  things by string.
+
+A file that matches becomes `read` and goes through step 4. A file that does not
+match gets `unaffected: <query>`. Any file the sweep cannot rule out and the
+budget does not cover stays `unverified`, and the report lists it.
+
+## 7. Shard and dispatch subagents
+
+Run this step when the `read` set is too large for one agent to read in full.
+Otherwise, review in the main agent and skip to step 8.
+
+**Shards.** Group the `read` files by module. Files that change together or
+depend on each other stay in one shard. Each shard stays under a fixed size of
+lines to read; start around a few thousand lines and adjust after the first
+measured run. Assign every file to exactly one shard, and record the shard in
+the ledger.
+
+**Dispatch.** Use `general-purpose` subagents. Run at most 5 at the same time:
+send up to 5 Agent calls in one message, and when one finishes, start the next
+shard. Continue until the queue is empty.
+
+**Subagent prompt.** Each subagent receives, in its prompt:
+
+- the intent summary from step 2;
+- its shard's file list and the path to the index file;
+- the seeds and consumers relevant to its shard;
+- the review rules from step 8 and the evidence rules;
+- the output format below.
+
+The subagent reads its files in full, does not edit or write files, and does
+not approve or merge.
+
+**Output format.** Each subagent returns two sections:
+
+- `LEDGER`: one line per file in its shard, as `path | status | note`. Status is
+  `read`, `unaffected`, or `skipped`. `unverified` is allowed only with a reason.
+- `FINDINGS`: one line per finding, as
+  `file | line | severity | title | scenario | evidence`.
+
+**Merge (main agent).**
+
+- Check that every shard returned, and that every file in it has a status. Retry
+  a shard that failed or left files without status, once. Mark files still
+  missing as `unverified`.
+- Merge the findings, and combine duplicates that name the same file and line.
+- Run the cross-shard pass in the main agent for impact hops that cross shard
+  boundaries (step 4).
+- Verify each finding in step 9 in the main agent, not in the subagent that
+  reported it.
+
+**Cost.** Each subagent uses its own context, so total tokens grow with the
+number of shards. The coverage section reports how many shards and subagents ran.
+
+## 8. Review rules
+
+Apply the rules below to every `read` file, in the main agent or in each shard's
+subagent.
 
 Look for, in priority order:
 
 1. **Logic bugs**: inverted conditions, off-by-one errors, unhandled null,
-   invalid states, missing `await`, swallowed errors, and broken contracts for
-   callers, including callers outside the diff.
-2. **Security**: injection, authorization missing or in the wrong place,
-   sensitive data in logs or responses, missing input validation, and changed
-   trust boundaries.
-3. **Business rules**: the code contradicts the intent from step 2 or a rule
-   that existing code, tests, or docs state.
-4. **Broken consumers**: a changed field, default, error, or schema that
-   something outside the diff still assumes. Cite the consumer.
+   invalid states, missing `await`, swallowed errors, broken contracts for callers.
+2. **Security**: injection, missing or misplaced authorization, sensitive data in
+   logs or responses, missing input validation, changed trust boundaries.
+3. **Business rules**: the code contradicts the intent from step 2, or a rule that
+   code, tests, or docs state.
+4. **Broken consumers**: a changed field, default, error, or schema that a
+   consumer outside the diff still assumes. Cite the consumer file and line.
 5. **Documentation** that the change made false.
-6. **Behavior changes without tests**, or tests that do not check what they
-   claim to check.
+6. **Behavior changes without tests**, or tests that do not check what they claim.
 
 Evidence rules:
 
-- Report a finding only if you can describe a concrete scenario: "with input X,
-  line Y does Z, but it should do W". For a broken consumer, name the consumer
-  file and line.
-- Do not report what the linter, the compiler, or CI already catches.
-- Do not report style.
-- Skip lockfiles, generated code, and binary files, unless a consumer depends
-  on them.
+- Report a finding only with a concrete scenario: "with input X, line Y does Z,
+  but it should do W". For a broken consumer, name the consumer file and line.
+- Do not report what the linter, the compiler, or CI already catches. Do not
+  report style.
 
 Severity:
 
-- **BLOCKING**: a bug in production, a security flaw, a broken consumer, or a
+- **BLOCKING**: a production bug, a security flaw, a broken consumer, or a
   business-rule violation.
-- **IMPORTANT**: a likely bug in a plausible scenario, or a doc that is now
-  false.
-- **QUESTION**: you cannot confirm it, or the issue and the PR disagree. Use
-  sparingly.
+- **IMPORTANT**: a likely bug in a plausible scenario, or a doc that is now false.
+- **QUESTION**: you cannot confirm it, or the issue and the PR disagree.
 
-## 5. Verify
+## 9. Verify
 
-For each finding, reread the actual code, including the consumer, and try to
-refute it. Drop any finding that does not survive.
+For each finding, reread the code, including the consumer, and try to refute it.
+Drop what does not survive.
 
-Analysis is not capped. Only the report is: keep at most 10 findings, ordered by
-severity. If more survive, list the rest by title under "Also found".
+Analysis is not capped. The report is: at most 10 findings, ordered by severity.
+List the rest by title under "Also found".
 
-## 6. Output
+## 10. Output
 
-- **Summary**: the intent you found, the issues you used (or that none existed),
-  the count per severity, and the overall risk.
-- **Coverage**: the ledger counts (reviewed, reviewed with no issues, skipped
-  with reason, not reached), then the impact areas you inspected and the ones
-  you did not reach (for example, a service you could not check or a rate-limit
-  stop). Say it plainly; the reader needs to know what the review did not see.
-- **Findings**, each in this form: `**[SEVERITY] file:line — title**`, followed
-  by the problem, the scenario, the evidence, and a suggested fix when it is
-  clear.
+- **Summary**: intent found (or that none existed), counts per severity, overall
+  risk.
+- **Coverage**, from the ledger: the count of `read`, `unaffected`, `skipped`, and
+  `unverified` files; the index queries that were run; the hops that were not
+  followed; and the number of shards and subagents used. If any file is
+  `unverified`, say so first, and say the review is incomplete.
+- **Findings**, each as `**[SEVERITY] file:line — title**`, with the problem, the
+  scenario, the evidence, and a suggested fix when it is clear.
 - With `--comment`, publish with
-  `gh api -X POST repos/{owner}/{repo}/pulls/{n}/reviews`, using
-  `event: "COMMENT"`, inline comments for lines that are in the diff, and the
-  summary as the review body. Never use `APPROVE` or `REQUEST_CHANGES`, and
-  never merge.
-- Findings outside the diff, including broken consumers, go in the review body,
-  not as inline comments.
+  `gh api -X POST repos/{owner}/{repo}/pulls/{n}/reviews`, `event: "COMMENT"`,
+  inline comments for lines in the diff, and the summary as the review body.
+  Findings outside the diff go in the review body. Never use `APPROVE` or
+  `REQUEST_CHANGES`, and never merge.
 - Every published comment ends with:
 
 ```
