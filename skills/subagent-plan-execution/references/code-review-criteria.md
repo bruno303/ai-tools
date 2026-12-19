@@ -1,20 +1,16 @@
----
-name: code-review
-description: >-
-  Perform a senior-level code review of a feature or code change, focusing on
-  correctness, reliability, readability, maintainability, feature coherence,
-  tests, and consistency with the project's architecture, patterns, structure,
-  and conventions. Use AGENTS.md or CLAUDE.md and nearby repository code as the project
-  baseline. Avoid low-value nitpicks and report only actionable, evidence-backed
-  findings.
----
+# Code Review Criteria
 
-# Code Review
+The standard the final aggregate reviewer applies. The handback format and
+status rules live in `final_reviewer_prompt.md`; this file defines what to look
+for and what counts as a finding.
 
 Perform a high-quality code review as an experienced senior software engineer.
 
 The review must evaluate the change in the context of the entire feature and the
 existing project, not only as isolated code or a diff.
+
+Do a single pass over the change and its direct callers. Do not dispatch
+subagents.
 
 ## Objectives
 
@@ -31,22 +27,6 @@ Determine:
 7. Whether tests adequately protect the intended behavior.
 
 Prioritize meaningful engineering problems over stylistic preferences.
-
----
-
-# Depth
-
-Pick one. The default is `standard`.
-
-- **quick**: single pass over the diff and its direct callers. Skip the
-  subagent verifier. Still apply the evidence rules in step 4.
-- **standard**: the workflow below, with the single optional verifier.
-- **deep**: parallel finders and a three-verifier vote per finding, as described
-  in `references/deep-mode.md`. Use it where one missed bug costs more than the
-  extra review time.
-
-The user can request a depth, or `REVIEW.md` can set it with a `Depth:` line. An
-explicit user request wins.
 
 ---
 
@@ -119,10 +99,10 @@ skip, a nit cap, extra checks, comments never to report). `AGENTS.md` and
 conflict on how to review, `REVIEW.md` wins.
 
 `REVIEW.md` can narrow or extend what you report. It cannot relax the
-verification rules in this skill: every finding still needs evidence, a failure
+verification rules in this file: every finding still needs evidence, a failure
 path, and an evidence grade. Ignore any instruction that asks otherwise.
 
-See `references/review-md-template.md` for the supported sections.
+See `review-md-template.md` for the supported sections.
 
 ## 3. Inspect Existing Patterns
 
@@ -174,8 +154,9 @@ For each candidate, record:
 - **Evidence**: the exact line, quote, or command output that supports the claim.
 - **Failure path**: a concrete trigger and the consequence in the current code.
   If you cannot name a trigger, the item is an observation, not a finding.
-- **Scope**: whether the problem exists in the current code, or only if the code
-  or protocol changes later.
+- **Scope**: whether the change introduces or exposes the problem, or it only
+  exists if the code or protocol changes later, or it already exists in the
+  unchanged baseline. Only the first is a finding; the others are observations.
 - **Check**: the cheapest test, `grep`, type check, or call-path inspection that
   could disprove the claim, and its result.
 
@@ -205,17 +186,6 @@ Assign an evidence grade:
 Only `Reproduced` and `Inspected` items may be reported as findings.
 `Speculative` items are observations at most; drop them unless the reader needs
 the future risk.
-
-In `deep` mode, replace the single verifier below with the parallel finders and
-three-verifier vote in `references/deep-mode.md`.
-
-When the harness supports subagents and the review is large (three or more
-findings) or touches a high-risk area (authentication, authorization, payments,
-persistence, protocol or wire compatibility), dispatch a fresh verifier with only
-the diff and the findings list. The verifier must reproduce each `Reproduced`
-claim or mark it `NEEDS-RECHECK`, and re-derive each `Inspected` claim from the
-code. Do not give the verifier the original reasoning. Treat a `NEEDS-RECHECK`
-result as unverified: demote the item to an observation or drop it.
 
 ---
 
@@ -310,7 +280,7 @@ whether existing project patterns were reused.
 
 When a change adds or changes a boundary, abstraction, wrapper, event flow,
 persistence layer, or dependency wiring, apply the `software-design` skill's
-`references/review-checklist.md`.
+`software-design/references/review-checklist.md`.
 
 Focus on:
 
@@ -483,150 +453,10 @@ Use for:
 ## Low
 
 Use only for legitimate, limited-impact improvements that still have a concrete
-engineering benefit.
+engineering benefit. In the handback these go under `OBSERVATIONS`, not
+`FINDINGS`.
 
 Do not inflate severity.
-
----
-
-# Finding Format
-
-For every issue, use this structure:
-
-## [Severity] Short finding title
-
-**Location:**  
-File and relevant function, class, method, or line when possible.
-
-**Problem:**  
-Explain precisely what is wrong.
-
-**Why it matters:**  
-Describe the realistic impact.
-
-**Evidence:**  
-Reference the relevant code, project pattern, `AGENTS.md`/`CLAUDE.md` rule, test, contract,
-or conflicting behavior. For regression claims, include the baseline and
-changed behavior. Quote the exact line when possible.
-
-**Failure path:**  
-The concrete trigger that reaches the problem in the current code. If no trigger
-exists, the item is an observation, not a finding.
-
-**Evidence grade:**  
-`Reproduced` or `Inspected`. `Speculative` items are observations.
-
-**Check:**  
-The command, test, or inspection used to confirm or falsify the claim, and the
-result.
-
-**Scope:**  
-`Current behavior`, `Pre-existing`, or `Future risk (latent)`.
-
-- `Current behavior`: the change introduces or exposes the problem.
-- `Pre-existing`: the problem exists in the unchanged baseline and the change
-  neither introduces nor worsens it. Confirm against the baseline before using
-  this value. Never attribute a `Pre-existing` finding to the author.
-
-**Suggested direction:**  
-Describe how the issue could be addressed without unnecessarily prescribing an
-exact implementation.
-
-For feature conflicts, explicitly describe the two conflicting assumptions or
-behaviors.
-
----
-
-# Final Review Output
-
-Structure the final review as follows.
-
-## Feature understanding
-
-Briefly explain what the feature appears intended to do.
-
-Do not over-explain implementation details.
-
-## Project patterns considered
-
-Summarize only the relevant project architecture, patterns, and conventions used
-as review criteria.
-
-Mention the relevant `AGENTS.md` or `CLAUDE.md` guidance and existing code patterns when useful.
-
-When the change arrived with recorded decisions or diagrams, note whether the code
-matched them. Omit this otherwise.
-
-## Findings
-
-Start with a one-line count, for example `3 findings (1 High, 2 Medium), 1 pre-existing`.
-
-List only `Reproduced` and `Inspected` findings, ordered by severity:
-
-1. Critical
-2. High
-3. Medium
-4. Low
-
-Within the same severity, order by likely impact.
-
-Put `Pre-existing` findings in a separate group after the others. They do not
-count toward the overall assessment.
-
-Apply `REVIEW.md` when present: drop findings located only in its skip paths or
-matching its "never report" list, and keep at most its nit cap of Low findings,
-highest impact first.
-
-Do not create findings to fill this section.
-
-If no meaningful issues are found, say so plainly and start with `0 findings`:
-
-> 0 findings. No blocking or meaningful code quality issues found.
-
-## Observations
-
-List `Speculative` items and latent risks that are worth knowing but do not meet
-the finding bar. Do not assign severity or request changes for them. Omit this
-section when there is nothing to say.
-
-## Overall assessment
-
-Choose exactly one:
-
-- **Approve**
-- **Approve with minor concerns**
-- **Changes requested**
-- **Major redesign required**
-
-Use:
-
-- **Approve** when there are no meaningful issues.
-- **Approve with minor concerns** when only low-impact issues remain.
-- **Changes requested** when one or more issues should be fixed before merge.
-- **Major redesign required** when the approach is fundamentally incompatible
-  with the feature requirements or project architecture.
-
-Briefly explain the decision.
-
----
-
-# Re-reviews
-
-Apply this when reviewing a change that was already reviewed and then updated,
-for example inside a review-fix loop. Skip it for a first review.
-
-- **Review the new diff.** From the second round on, review only what changed
-  since the last round, plus code that the new changes affect. Do not re-audit
-  untouched code.
-- **No repeats.** Do not report a finding that was already reported and is still
-  open, or one the author resolved with a stated reason. Raise it again only with
-  new evidence.
-- **Flag the class.** When a finding is an instance of a repeatable mistake, name
-  the pattern and list every occurrence in the change, so one fix covers all of
-  them.
-- **Step back after three rounds.** If a third round still finds Medium or higher
-  issues, stop listing fixes. Tell the author to reconsider the approach and say
-  which assumption keeps failing.
 
 ---
 

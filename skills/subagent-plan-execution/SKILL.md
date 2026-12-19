@@ -8,7 +8,7 @@ description: Execute an existing implementation plan by dispatching fresh subage
 Execute a multi-task implementation plan by dispatching each task to a fresh
 subagent with zero context pollution. Each task gets a lightweight,
 task-scoped implementation gate; after all tasks, one fresh reviewer applies the
-full `code-review` skill to the aggregate change, preceded by one
+full `references/code-review-criteria.md` standard to the aggregate change, preceded by one
 behavior-preserving `simplify` pass over the combined output and followed by one consolidated
 fix pass and a non-looping final quality gate.
 
@@ -396,7 +396,7 @@ worker with:
 The reviewer reads these files itself. Do not paste their contents into the
 dispatch prompt; this keeps the reviewer's context to what it actually needs.
 
-That reviewer must apply the full `code-review` skill and inspect the feature
+That reviewer must apply the full `references/code-review-criteria.md` standard and inspect the feature
 end-to-end. This is the only full aggregate review.
 
 Require a clear `STATUS: PASSED` or `STATUS: CHANGES_REQUESTED`. If the final

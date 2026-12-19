@@ -34,7 +34,7 @@ Use this skill when:
 - the reviewer wants a prioritized reading guide rather than another findings
   report.
 
-Do not use it as a replacement for `code-review`, tests, static analysis, or a
+Do not use it as a replacement for `pr-review`, tests, static analysis, or a
 specialized security review.
 
 ## Boundary
@@ -348,5 +348,5 @@ while preparing the guide.
 - Keep the guide substantially smaller than the diff.
 - Use repository evidence rather than generic best practices.
 - Distinguish facts from assumptions.
-- Do not duplicate `code-review`.
+- Do not duplicate `pr-review`.
 - Do not issue an approval decision.
