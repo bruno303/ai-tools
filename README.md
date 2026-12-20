@@ -39,6 +39,7 @@ reasoning-effort fields in the corresponding files under `opencode/agents/`,
 - **`skills/write-tests/SKILL.md`** - add or update behavior-focused tests at the right level.
 - **`skills/run-verification/SKILL.md`** - run the smallest relevant checks first, then expand as needed.
 - **`skills/open-pr/SKILL.md`** - turn a verified change into a PR whose body states intent, diagrams, blast radius, and the checks actually run instead of restating the diff.
+- **`skills/pr-review-light/SKILL.md`** - time-boxed, day-to-day PR review for logic bugs, business-rule coherence across the project, and project patterns, without repository-wide coverage.
 - **`skills/prepare-pr-review/SKILL.md`** - turn a large PR into a focused human review guide with risk areas, color-coded Mermaid diagrams of the change, reading order, and reviewer questions without duplicating a full code review.
 - **`skills/debug-failure/SKILL.md`** - isolate likely root cause for failing tests, builds, CI, or runtime behavior.
 - **`skills/api-change-checklist/SKILL.md`** - checklist for API or contract changes.
