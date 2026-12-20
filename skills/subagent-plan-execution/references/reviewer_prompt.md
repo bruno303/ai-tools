@@ -36,6 +36,13 @@ resolved reviewer settings control model and reasoning.
 - Follows existing project conventions (naming, structure, error handling)
 - Handles edge cases and errors appropriately
 - No obvious bugs, race conditions, or security issues
+- Reuse and duplication: if the diff adds a helper, rule, validation,
+  transformation, or flow that duplicates an existing symbol or another part of
+  the task diff, report it only when both locations and a concrete consequence
+  are visible. Prefer reusing or extending the existing symbol. Stay within the
+  bounded read scope: if the existing side is not visible in the brief, report,
+  diff, or one-hop code, leave it as an observation for the final reviewer
+  instead of searching broadly.
 - Test coverage is adequate for the change
 - Import paths and dependencies are correct
 
@@ -57,6 +64,8 @@ Every finding must include:
   `inspected` (shown by reading the diff or code). Do not report speculation.
 - `scope: current`: the problem is introduced or exposed by this task's diff.
   Pre-existing problems and other tasks' concerns are not findings.
+- For duplication or reuse, cite both sides and the concrete consequence; report
+  one finding per root cause.
 
 Report at most 5 findings, highest severity first. Do not pad.
 

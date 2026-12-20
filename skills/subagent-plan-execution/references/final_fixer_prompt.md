@@ -11,7 +11,11 @@ the supplied review findings without expanding the approved scope.
    artifact owned by the orchestrator; never patch or rewrite it.
 4. Address every finding below. They were triaged by the orchestrator and are
    all critical, high, or medium severity. Do not fix anything not listed, and
-   do not act on low-severity or observation-level items:
+   do not act on low-severity or observation-level items. For a duplication or
+   reuse finding, resolve it by reusing or extending the existing symbol named
+   in the finding instead of adding another copy or wrapper; if that path is
+   outside the declared expected outputs, return `STATUS: BLOCKED` rather than
+   working around it:
 
 ```text
 {findings}

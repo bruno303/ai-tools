@@ -14,7 +14,15 @@ end-to-end, not only the individual tasks or isolated diff hunks.
    already decided: do not re-raise them unless you have new evidence that
    the decision's rationale is wrong, and say so explicitly.
 5. Read every changed file and the relevant surrounding callers, contracts, and tests.
-6. Follow `references/code-review-criteria.md` for repository inspection, architecture,
+6. Perform the reuse and duplication pass from
+   `references/code-review-criteria.md` before finalizing findings: for each new
+   or changed helper, rule, validation, transformation, query, or flow in the
+   aggregate diff, search the repository and the rest of the change for an
+   existing implementation or analogous path. Compare task outputs with each
+   other, since this is the first place cross-task duplication is visible.
+   Extending an existing symbol is preferred to a parallel copy when it fits;
+   report only with both locations and a concrete consequence.
+7. Follow `references/code-review-criteria.md` for repository inspection, architecture,
    correctness, reliability, coverage, evidence, and severity. When the change
    adds or changes an abstraction, boundary, event flow, persistence layer, or
    dependency wiring, also apply the `software-design` skill's
@@ -48,6 +56,14 @@ the wrong outcome), an `evidence_grade` (`reproduced` or `inspected`), and
 `scope: current` (introduced or exposed by this change, not pre-existing).
 Before reporting, ask: what realistic problem does this cause? If you cannot
 name one, it is an observation, not a finding.
+
+For a duplication or reuse finding, keep `file`/`line` on the new or changed
+side and cite the existing or parallel side in `evidence`; name the symbol to
+reuse or extend in `fix`. Its `failure_path` names the concrete divergence or
+maintenance consequence the duplicate creates, such as the specific rule change
+that would now have to be repeated in both places, or the existing rule that
+already disagrees. Report one finding per root cause, listing every affected
+location instead of repeating the same duplication.
 
 Use `STATUS: PASSED` only when there are no critical, high, or medium findings.
 Use `STATUS: CHANGES_REQUESTED` when any critical, high, or medium finding
