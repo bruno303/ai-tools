@@ -396,8 +396,9 @@ worker with:
 The reviewer reads these files itself. Do not paste their contents into the
 dispatch prompt; this keeps the reviewer's context to what it actually needs.
 
-That reviewer must apply the full `references/code-review-criteria.md` standard and inspect the feature
-end-to-end. This is the only full aggregate review.
+That reviewer must apply the full `references/code-review-criteria.md` standard,
+including its reuse-and-duplication pass, and inspect the feature end-to-end.
+This is the only full aggregate review.
 
 Require a clear `STATUS: PASSED` or `STATUS: CHANGES_REQUESTED`. If the final
 verdict is missing or ambiguous, stop and report the blocker; do not retry the

@@ -117,7 +117,11 @@ queries across the repository:
 - non-code consumers: YAML and JSON config, SQL, Terraform, Helm, Dockerfiles,
   CI config, frontend code, OpenAPI or protobuf schemas, generated clients;
 - tests and docs that state the old or new business rule;
-- 1 to 3 analogous implementations of the same behavior or pattern.
+- 1 to 3 analogous implementations of the same behavior or pattern, including
+  existing helpers, validators, domain functions, services, or flows that the
+  new code reimplements or could reuse or extend. Record the closest matches
+  for the review rules. Do this only for new or changed behavior, not as a
+  repository-wide reuse audit.
 
 Follow callers transitively only for public or cross-module contracts, and only
 about two levels while the path stays in the changed behavior. A grep hit is a
@@ -142,7 +146,7 @@ When dispatching the helper, give it:
 
 - the intent summary and applicable project rules;
 - the specific file subset or review question it owns;
-- the relevant seeds and impact leads;
+- the relevant seeds, impact leads, and reuse/duplication candidates;
 - the review rules, evidence rules, and severity definitions from step 4;
 - the output format: files read, findings as
   `file | line | severity | title | scenario | evidence`, and anything it could
@@ -180,7 +184,17 @@ each changed file and its relevant call sites, in priority order:
    the project intentionally couples them. A rule in the wrong layer is a
    finding only when it has a concrete consequence: a second path can bypass
    it, consumers get different behavior, or it blocks a realistic change.
-3. **Project patterns**: compare with the guidance from step 3 and analogous
+3. **Duplication and missed reuse**: a new or changed helper, rule,
+   validation, transformation, or flow reimplements behavior that already
+   exists in the repository, or two paths in the change encode the same rule
+   and can drift. Compare with the analogous code from step 3, cite both sides,
+   and name a concrete consequence: the rules already disagree, a fix must be
+   repeated, contracts diverge, or there is a realistic maintenance cost.
+   Prefer reusing or extending an existing symbol when it fits. Do not report
+   merely similar-looking code or recommend merging unrelated concepts into a
+   generic utility; if reuse would require an awkward API, unrelated caller
+   changes, or a layer violation, drop the finding or make it a QUESTION.
+4. **Project patterns**: compare with the guidance from step 3 and analogous
    code. Check module placement, dependency direction, interface ownership,
    responsibility boundaries, error-handling style, transaction and persistence
    conventions, and naming that matches actual responsibility. Reusing an
@@ -188,10 +202,10 @@ each changed file and its relevant call sites, in priority order:
    protect a real boundary or remove meaningful duplication. Do not report a
    different design merely because it is possible, and do not report abstract
    SOLID violations without a concrete cost.
-4. **Broken consumers**: a changed field, default, error, schema, or behavior
+5. **Broken consumers**: a changed field, default, error, schema, or behavior
    that code outside the diff still assumes. Cite the consumer file and line.
-5. **Stale documentation or comments** that the change made false.
-6. **Test gaps** for behavior that changed, or tests that do not check what they
+6. **Stale documentation or comments** that the change made false.
+7. **Test gaps** for behavior that changed, or tests that do not check what they
    claim. Do not ask for tests on trivial implementation details.
 
 For a project-rule or pattern finding, quote the rule (or the analogous
@@ -204,6 +218,10 @@ Evidence rules:
 - Report a finding only with a concrete failure or consequence: "with input X,
   line Y does Z, but it should do W." For a broken consumer, name the consumer
   file and line.
+- For duplication or reuse, cite the new `file:line` and the existing or
+  parallel `file:line`; state the concrete consequence and whether reuse is
+  direct or needs a safe extension. Without both sides and a consequence, it is
+  not a finding.
 - Copy file paths exactly as they appear in the diff or repository; do not
   reconstruct them from memory.
 - Check whether the change introduces or exposes the problem; do not report
@@ -221,22 +239,32 @@ Severity:
 - **QUESTION**: you cannot confirm it, the issue and the PR disagree, or a
   tradeoff needs the author's decision. Use sparingly.
 
+For duplication and reuse, use the severity of the concrete consequence:
+already-diverging behavior or a broken contract is BLOCKING, a meaningful
+duplicated rule or flow with a realistic drift risk is IMPORTANT, and an
+unconfirmed reuse tradeoff is QUESTION. Pure textual repetition is not a
+finding.
+
 ## 5. Verify
 
 For each candidate finding, reread the actual code and the cited consumer or
 rule, then try to refute it. Check the base version when the claim is about a
-regression. Drop anything that does not survive: no concrete trigger, no
-evidence, or only style or preference. Keep at most 10 findings ordered by
-severity; put any extra survivors by title under "Also found".
+regression. For duplication or reuse, reread both sides and confirm that the
+existing code is reachable, behaves the same way, and can be reused or extended
+without breaking its callers or layer boundaries; drop it if it cannot. Drop
+anything that does not survive: no concrete trigger, no evidence, or only style
+or preference. Report one finding per root cause, listing every affected
+location rather than repeating the same problem. Keep at most 10 findings
+ordered by severity; put any extra survivors by title under "Also found".
 
 ## 6. Output
 
 - **Summary**: intent found (or assumed), counts per severity, overall risk.
 - **Coverage**: the list or count of changed files read, skipped with reason, and
   not reached before the time budget; the impact areas checked and any not
-  checked; whether a helper subagent was used and what it covered. If anything
-  changed was not reviewed, say so plainly and report only "no findings in the
-  reviewed scope" rather than "clean".
+  checked, including reuse/duplication candidates; whether a helper subagent was
+  used and what it covered. If anything changed was not reviewed, say so plainly
+  and report only "no findings in the reviewed scope" rather than "clean".
 - **Findings**, each as `**[SEVERITY] file:line — title**`, followed by the
   problem, a concrete scenario, the evidence, and a suggested fix when clear.
 - With `--comment`, publish with

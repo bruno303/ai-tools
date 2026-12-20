@@ -25,6 +25,9 @@ Determine:
 6. Whether the change follows the project's architecture, patterns, structure,
    and conventions.
 7. Whether tests adequately protect the intended behavior.
+8. Whether the change reuses existing implementations instead of duplicating
+   behavior, and whether new paths within the change avoid parallel copies of
+   the same rule.
 
 Prioritize meaningful engineering problems over stylistic preferences.
 
@@ -123,6 +126,22 @@ Prefer established project patterns unless the new implementation has a clear,
 defensible reason to differ.
 
 Do not flag a difference merely because another design is possible.
+
+### Check reuse and duplication leads
+
+For every new or materially changed helper, rule, validation, transformation,
+query, or flow, search the repository for an existing implementation or
+analogous path before judging the new one:
+
+- same domain meaning or operation in shared utilities, domain functions,
+  validators, mappers, services, base classes, or existing callers;
+- another path inside the same change that encodes the same behavior,
+  especially across plan tasks, which the aggregate review sees together for
+  the first time.
+
+Record the closest matches. Treat a candidate as reusable only when its
+semantics fit and extending it would not break callers or layer boundaries. Do
+not recommend merging code that merely looks similar.
 
 ### Compare against recorded design artifacts, when they exist
 
@@ -258,7 +277,8 @@ Check for:
 - deeply nested logic
 - hidden side effects
 - confusing control flow
-- duplicated logic
+- duplicated logic with a realistic drift or maintenance consequence (see
+  Reuse and Duplication)
 - mixed responsibilities
 - abstractions that obscure rather than simplify behavior
 - functions, methods, or classes doing too many unrelated things
@@ -272,6 +292,49 @@ Do not recommend abstractions merely for the sake of abstraction.
 
 Do not report subjective style preferences unless they materially affect
 readability or violate an established project convention.
+
+## Reuse and Duplication
+
+Check whether the change introduces parallel copies of behavior that already
+exists, or leaves new paths within the change that encode the same rule.
+
+Look for:
+
+- a new helper, type, rule, validation, transformation, query, or flow that
+  reimplements an existing repository implementation or ignores an existing
+  extension point
+- two paths introduced by the change (including different plan tasks) that
+  implement the same behavior and can drift
+- existing code that already solves part of the problem and could be reused or
+  extended instead of adding a second implementation
+- a new abstraction or seam parallel to an existing one that already covers the
+  need
+
+A duplication or reuse item is a finding only when all of these hold:
+
+- both sides can be cited: the new or changed `file:line` and the existing or
+  parallel `file:line`
+- there is a concrete consequence: the paths already disagree, a fix or contract
+  must be repeated, behavior or validation diverges between callers, or a
+  realistic maintenance cost will be paid on the next change
+- reuse is safe: the existing symbol is reachable, its semantics fit, and
+  extending it does not break callers or layer boundaries. If reuse would need
+  an awkward API, unrelated caller changes, or a broad refactor, drop the item or
+  put it under `OBSERVATIONS` as a tradeoff.
+
+Similarity alone, "could be DRY", style preferences, and speculative future
+reuse are not findings. Do not recommend merging unrelated concepts into a
+generic utility.
+
+When reporting, suggest the existing symbol and file to reuse or extend, or
+where a shared helper belongs if extraction is justified. Report one finding per
+root cause and list every affected location instead of repeating the same
+duplication.
+
+Use the severity of the concrete consequence. A duplicated rule that already
+diverges or breaks a contract follows the Correctness or Feature Coherence
+severity. A meaningful duplicated rule or flow with a realistic drift risk is
+`Medium` at most. Low-impact duplication belongs in `OBSERVATIONS`.
 
 ## Structural Design
 
@@ -390,6 +453,10 @@ Do not produce comments merely because:
 - an extremely hypothetical edge case exists
 - a different design is personally preferable
 - a generic best practice differs from the project's established convention
+- two blocks of code look similar but represent different concepts, or sharing
+  them would require an awkward abstraction or cross-layer dependency
+- duplicated code with no concrete divergence or maintenance consequence beyond
+  personal preference
 
 Before reporting a finding, ask:
 
@@ -469,6 +536,8 @@ Always follow these principles:
 - Prefer reliability over cleverness.
 - Prefer readability over unnecessary abstraction.
 - Prefer existing project conventions over generic best practices.
+- Prefer extending an existing implementation over adding a parallel copy when
+  the semantics fit, but report duplication only with a concrete consequence.
 - Evaluate the feature end-to-end.
 - Look for contradictions between different parts of the implementation.
 - Distinguish actual defects from optional improvements.

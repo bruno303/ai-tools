@@ -115,13 +115,22 @@ Follow transitive callers of a seed while the path stays in the changed
 behavior. For public or cross-module contracts, go up to about three levels.
 Record each hop in the ledger.
 
-Write the index (seeds, consumers, and the hops) to a file in the scratchpad
-directory. Later steps read that file, so the index is built once.
+**Reuse leads.** For each new or changed helper, rule, validation,
+transformation, query, or flow, search for existing implementations of the same
+behavior: shared utilities, domain functions, validators, mappers, services,
+base classes, and analogous modules. Record the closest matches and the queries
+used in the index. A reuse candidate is only a lead until step 8 confirms that
+its semantics fit and that extending it would not break callers or layer
+boundaries.
+
+Write the index (seeds, consumers, hops, and reuse leads) to a file in the
+scratchpad directory. Later steps read that file, so the index is built once.
 
 ## 5. Read the changed files
 
 Read every file in the diff in full, not only the changed hunks. Mark each
-`read`. Changed hunks alone miss the surrounding invariants.
+`read`, and add any reuse leads found while reading to the index. Changed hunks
+alone miss the surrounding invariants.
 
 ## 6. Sweep the rest of the repository
 
@@ -157,6 +166,7 @@ shard. Continue until the queue is empty.
 - the intent summary from step 2;
 - its shard's file list and the path to the index file;
 - the seeds and consumers relevant to its shard;
+- the reuse leads from step 4 that are relevant to its shard;
 - the review rules from step 8 and the evidence rules;
 - the output format below.
 
@@ -175,9 +185,13 @@ not approve or merge.
 - Check that every shard returned, and that every file in it has a status. Retry
   a shard that failed or left files without status, once. Mark files still
   missing as `unverified`.
-- Merge the findings, and combine duplicates that name the same file and line.
+- Merge the findings. Combine findings that share the same root cause, even
+  across shards, into one finding that lists every affected location; do not
+  publish the same rule or problem once per file or per shard.
 - Run the cross-shard pass in the main agent for impact hops that cross shard
-  boundaries (step 4).
+  boundaries (step 4), and for reuse or duplication candidates that cross shard
+  boundaries: compare the changed helpers, rules, and flows from each shard
+  against each other and against the reuse leads from step 4.
 - Verify each finding in step 9 in the main agent, not in the subagent that
   reported it.
 
@@ -199,13 +213,28 @@ Look for, in priority order:
    code, tests, or docs state.
 4. **Broken consumers**: a changed field, default, error, or schema that a
    consumer outside the diff still assumes. Cite the consumer file and line.
-5. **Documentation** that the change made false.
-6. **Behavior changes without tests**, or tests that do not check what they claim.
+5. **Duplication and missed reuse**: a new or changed helper, rule,
+   validation, transformation, query, or flow reimplements behavior that
+   already exists in the repository, or two paths inside the change encode the
+   same rule and can drift. Report it only when both sides can be cited and
+   there is a concrete consequence: the paths already disagree, a fix or
+   contract must be repeated, or the parallel implementations create a
+   realistic divergence or maintenance cost. Prefer reusing or extending an
+   existing symbol when its semantics fit and its callers and layer boundaries
+   stay intact. Do not report merely similar-looking code or recommend merging
+   unrelated concepts into a generic utility.
+6. **Documentation** that the change made false.
+7. **Behavior changes without tests**, or tests that do not check what they claim.
 
 Evidence rules:
 
 - Report a finding only with a concrete scenario: "with input X, line Y does Z,
   but it should do W". For a broken consumer, name the consumer file and line.
+- For duplication or reuse, cite both sides (the new `file:line` and the
+  existing or parallel `file:line`), state whether reuse is direct or needs a
+  safe extension of an existing symbol, and name the concrete consequence. If
+  reuse would require an awkward API, unrelated caller changes, or a layer
+  violation, drop the finding or make it a QUESTION.
 - Do not report what the linter, the compiler, or CI already catches. Do not
   report style.
 
@@ -216,22 +245,33 @@ Severity:
 - **IMPORTANT**: a likely bug in a plausible scenario, or a doc that is now false.
 - **QUESTION**: you cannot confirm it, or the issue and the PR disagree.
 
+For duplication and reuse, map the severity to the concrete consequence:
+already-diverging behavior or a broken contract is BLOCKING, a duplicated
+domain rule or flow with a realistic drift risk is IMPORTANT, and an
+unconfirmed reuse tradeoff is QUESTION. Pure textual repetition is not a
+finding.
+
 ## 9. Verify
 
 For each finding, reread the code, including the consumer, and try to refute it.
-Drop what does not survive.
+Drop what does not survive. For a duplication or reuse finding, reread both
+sides and confirm that the existing code is reachable, behaves the same way, and
+can be reused or extended without breaking its callers or layer boundaries; drop
+it if it cannot.
 
 Analysis is not capped. The report is: at most 10 findings, ordered by severity.
-List the rest by title under "Also found".
+Report one finding per root cause, listing every affected location rather than
+repeating the same problem. List the rest by title under "Also found".
 
 ## 10. Output
 
 - **Summary**: intent found (or that none existed), counts per severity, overall
   risk.
 - **Coverage**, from the ledger: the count of `read`, `unaffected`, `skipped`, and
-  `unverified` files; the index queries that were run; the hops that were not
-  followed; and the number of shards and subagents used. If any file is
-  `unverified`, say so first, and say the review is incomplete.
+  `unverified` files; the index queries that were run; the reuse comparisons
+  that could not be checked; the hops that were not followed; and the number of
+  shards and subagents used. If any file is `unverified`, say so first, and say
+  the review is incomplete.
 - **Findings**, each as `**[SEVERITY] file:line — title**`, with the problem, the
   scenario, the evidence, and a suggested fix when it is clear.
 - With `--comment`, publish with
