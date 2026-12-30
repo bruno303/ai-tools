@@ -40,6 +40,7 @@ reasoning-effort fields in the corresponding files under `opencode/agents/`,
 - **`skills/run-verification/SKILL.md`** - run the smallest relevant checks first, then expand as needed.
 - **`skills/open-pr/SKILL.md`** - turn a verified change into a PR whose body states intent, diagrams, blast radius, and the checks actually run instead of restating the diff.
 - **`skills/pr-review-light/SKILL.md`** - time-boxed, day-to-day PR review for logic bugs, business-rule coherence across the project, and project patterns, without repository-wide coverage.
+- **`skills/resolve-pr-review/SKILL.md`** - address open review comments on a PR you own: verify each claim, fix valid ones, justify the rest, then reply and resolve the threads.
 - **`skills/prepare-pr-review/SKILL.md`** - turn a large PR into a focused human review guide with risk areas, color-coded Mermaid diagrams of the change, reading order, and reviewer questions without duplicating a full code review.
 - **`skills/debug-failure/SKILL.md`** - isolate likely root cause for failing tests, builds, CI, or runtime behavior.
 - **`skills/api-change-checklist/SKILL.md`** - checklist for API or contract changes.
