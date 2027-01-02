@@ -1,6 +1,6 @@
 ---
 name: grill-with-docs
-description: A relentless interview to sharpen a plan or design, which also creates docs (ADRs and glossary) as we go.
+description: A relentless interview to sharpen a plan or design, which also creates docs (ADRs and glossary) as we go. Use only when explicitly invoked via /grill-with-docs.
 disable-model-invocation: true
 ---
 
